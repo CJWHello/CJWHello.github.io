@@ -9,6 +9,18 @@
 }
 
 @media (max-width: 1280px) {
+  :root {
+    --max-width: 1120px;
+  }
+
+  .section-shell,
+  .site-footer {
+    width: min(calc(100% - 32px), var(--max-width));
+  }
+
+  .travel-map-section {
+    width: min(calc(100% - 28px), 1280px);
+  }
 }
 
 @media (max-width: 1080px) {
@@ -59,6 +71,14 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .travel-map-visual {
+    min-height: min(620px, 72vh);
+  }
+
+  .travel-map-chart {
+    min-height: min(584px, 68vh);
+  }
+
 }
 
 @media (max-width: 860px) {
@@ -107,6 +127,7 @@
     overflow-y: hidden;
     white-space: nowrap;
     scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
@@ -140,6 +161,10 @@
   .section-shell {
     width: min(calc(100% - 28px), var(--max-width));
     padding: 64px 0;
+  }
+
+  .inner-page {
+    padding-top: 84px;
   }
 
   .hero {
@@ -241,6 +266,19 @@
     gap: 12px;
   }
 
+  .acgn-home-hero {
+    min-height: min(620px, 78svh);
+    padding-top: 92px;
+  }
+
+  .acgn-row-heading {
+    gap: 10px;
+  }
+
+  .acgn-row-heading p {
+    white-space: normal;
+  }
+
   .musing-year-heading {
     margin-left: 42px;
   }
@@ -312,10 +350,59 @@
   }
 }
 
+@media (max-width: 720px) {
+  .section-heading {
+    display: grid;
+    gap: 8px;
+  }
+
+  .project-card,
+  .blog-card,
+  .glass-card,
+  .timeline-card,
+  .contact-account-card {
+    border-radius: 18px;
+  }
+
+  .contact-account-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .acgn-home-rows {
+    width: min(calc(100% - 18px), 760px);
+  }
+
+  .acgn-strip-overlay {
+    opacity: 1;
+    background: linear-gradient(180deg, transparent 30%, var(--acgn-overlay-bg-hover));
+    align-items: flex-end;
+  }
+
+  .travel-map-section,
+  .travel-gallery-section {
+    width: min(calc(100% - 18px), var(--max-width));
+  }
+
+  .travel-map-visual {
+    min-height: 520px;
+    border-radius: 22px;
+  }
+
+  .travel-map-chart {
+    min-height: 486px;
+  }
+}
+
 @media (max-width: 560px) {
   .site-header {
+    width: 58px;
+    height: 58px;
     padding-left: 12px;
     padding-right: 10px;
+  }
+
+  .site-header.is-expanded {
+    height: 58px;
   }
 
   .brand-mark {
@@ -331,8 +418,8 @@
   }
 
   .icon-button {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
   }
 
   .section-shell {
@@ -360,6 +447,10 @@
     left: 10px;
     gap: 6px;
     padding: 10px;
+  }
+
+  .site-nav a {
+    min-height: 36px;
   }
 
   .site-nav a {
@@ -411,6 +502,27 @@
   .about-puzzle-meta span {
     min-height: 34px;
     padding: 0 12px;
+  }
+
+  .about-pet-stage {
+    min-height: 340px;
+    width: min(100%, 340px);
+  }
+
+  .about-pet {
+    width: 190px;
+    height: 252px;
+  }
+
+  .pet-frame {
+    width: 174px;
+    max-height: 218px;
+  }
+
+  .pet-speech {
+    max-width: min(240px, 86vw);
+    white-space: normal;
+    text-align: center;
   }
 
   .about-puzzle-board {
@@ -546,12 +658,12 @@
   }
 
   .travel-map-visual {
-    min-height: 500px;
+    min-height: 460px;
     padding: 16px;
   }
 
   .travel-map-chart {
-    min-height: 468px;
+    min-height: 428px;
   }
 
   .travel-gallery-section {
@@ -589,6 +701,13 @@
 
   .markdown-reader {
     padding: 20px 16px;
+  }
+
+  .markdown-reader pre,
+  .markdown-table-wrap,
+  .markdown-reader .math-block {
+    margin-right: -4px;
+    margin-left: -4px;
   }
 
   .sticky-notes-grid {
@@ -630,6 +749,20 @@
 
   .cta-card {
     padding: 26px 20px;
+  }
+
+  .site-footer {
+    display: grid;
+    width: min(calc(100% - 22px), var(--max-width));
+    grid-template-columns: 1fr auto;
+  }
+
+  .footer-grid > div:first-child p {
+    display: none;
+  }
+
+  .footer-bottom p {
+    display: none;
   }
 }
 
@@ -683,7 +816,7 @@
   }
 
   .contact-account-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
 
@@ -706,5 +839,76 @@
 
   .footer-bottom p {
     max-width: 28vw;
+  }
+}
+
+@media (max-width: 360px) {
+  .section-shell {
+    width: min(calc(100% - 12px), var(--max-width));
+  }
+
+  .site-header.is-expanded {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .site-nav {
+    right: 6px;
+    left: 6px;
+  }
+
+  .contact-account-grid,
+  .travel-gallery-section {
+    grid-template-columns: 1fr;
+  }
+
+  .notes-compact-grid,
+  .acgn-row-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .about-puzzle-board {
+    padding: 10px;
+  }
+
+  .puzzle-face {
+    inset: -8px;
+  }
+
+  .puzzle-face-back {
+    padding: 10px;
+  }
+
+  .puzzle-face-back p {
+    display: none;
+  }
+
+  .travel-map-visual {
+    min-height: 380px;
+    padding: 8px;
+    border-radius: 18px;
+  }
+
+  .travel-map-chart {
+    min-height: 364px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .hero-minimal {
+    min-height: auto;
+    padding-top: 92px;
+  }
+
+  .hero-visual-solar {
+    min-height: 420px;
+  }
+
+  .acgn-home-hero {
+    min-height: 520px;
+  }
+
+  .site-nav {
+    top: 76px;
   }
 }

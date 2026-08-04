@@ -117,9 +117,13 @@
       nav.classList.toggle("is-open", open);
       body.classList.remove("menu-open");
       navAvatarToggle?.setAttribute("aria-expanded", String(open));
-      menuToggle?.setAttribute("aria-label", "Collapse navigation");
       const icon = menuToggle?.querySelector("i");
-      if (icon) icon.className = "fa-solid fa-chevron-left";
+      if (menuToggle) {
+        menuToggle.setAttribute("aria-label", open ? "Collapse navigation" : "Open navigation");
+      }
+      if (icon) {
+        icon.className = open ? "fa-solid fa-chevron-left" : "fa-solid fa-bars";
+      }
     };
 
     navAvatarToggle?.setAttribute("role", "button");
