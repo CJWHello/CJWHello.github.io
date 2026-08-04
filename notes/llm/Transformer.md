@@ -10,7 +10,7 @@ Transformer 笔记
 
 # 整体结构
 
-<img src="https://i-blog.csdnimg.cn/img_convert/00e3bfd5a3c0070849b4aa5fa2635b12.png" alt="img" style="zoom: 50%;" />
+<img src="assets\images\transformer-architecture.png" alt="img" style="zoom: 50%;" />
 
 Transformer 整体采用 **Encoder-Decoder 架构**，由编码器和解码器两部分组成，每部分都由多个相同的层堆叠而成。
 

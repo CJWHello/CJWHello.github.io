@@ -147,9 +147,9 @@
         }
       },
       {
-        "label": "审美偏好",
-        "title": "简洁 / 克制 / 可维护",
-        "description": "这里可以写你偏好的设计或做事风格。",
+        "label": "My Style",
+        "title": "极简 / ALL black /冷色调",
+        "description": "极简风格，黑色系为主，偶尔点缀一些冷色调，喜欢干净、整洁",
         "edges": {
           "top": "out",
           "right": "in",
@@ -160,7 +160,7 @@
       {
         "label": "一句话",
         "title": "知命不惧，日日自新",
-        "description": "这里可以换成座右铭、喜欢的句子或价值观。",
+        "description": "苔花如米小，也学牡丹开。",
         "edges": {
           "top": "in",
           "right": "out",
@@ -169,9 +169,9 @@
         }
       },
       {
-        "label": "下一步",
-        "title": "继续系统化沉淀",
-        "description": "这里可以写阶段目标，比如项目、论文或学习计划。",
+        "label": "人生目标",
+        "title": "2026版",
+        "description": "1.bat 实习  2.论文Accept 3.体脂15%",
         "edges": {
           "top": "out",
           "right": "flat",
