@@ -107,6 +107,36 @@
       ]
     },
     {
+      "key": "DDPM笔记",
+      "title": "DDPM笔记",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/DDPM.md",
+      "cover": "./assets/images/project-diffusion.svg",
+      "excerpt": "从前向加噪到反向去噪，理解扩散模型最基础的训练与采样公式。",
+      "tags": [
+        "VLM",
+        "DDPM",
+        "Diffusion"
+      ]
+    },
+    {
+      "key": "VAE笔记",
+      "title": "VAE笔记",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/VAE.md",
+      "cover": "./assets/images/project-vision.svg",
+      "excerpt": "从编码器、重参数化到 KL 正则，理解 Latent Diffusion 的图像压缩底座。",
+      "tags": [
+        "VLM",
+        "VAE",
+        "Latent Diffusion"
+      ]
+    },
+    {
       "key": "反向传播笔记",
       "title": "反向传播笔记",
       "category": "ml",
