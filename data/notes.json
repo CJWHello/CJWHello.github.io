@@ -44,7 +44,7 @@
         "KV Cache"
       ]
     },
-     {
+    {
       "key": "LoRA笔记",
       "title": "LoRA笔记",
       "category": "llm",
@@ -54,7 +54,8 @@
         "LLM",
         "LoRA"
       ]
-    },{
+    },
+    {
       "key": "MoE笔记",
       "title": "MoE笔记",
       "category": "llm",
@@ -63,6 +64,60 @@
       "tags": [
         "LLM",
         "MoE"
+      ]
+    },
+    {
+      "key": "Tokenizer笔记",
+      "title": "Tokenizer笔记",
+      "category": "llm",
+      "categoryLabel": "LLM",
+      "path": "./notes/llm/Tokenizer.md",
+      "tags": [
+        "LLM",
+        "Tokenizer"
+      ]
+    },
+    {
+      "key": "OPD笔记",
+      "title": "OPD笔记",
+      "category": "llm",
+      "categoryLabel": "LLM",
+      "type": "Note",
+      "path": "./notes/llm/OPD.md",
+      "excerpt": "在线策略蒸馏：KL 蒸馏损失 + 强化学习损失的完整推导。",
+      "tags": [
+        "LLM",
+        "OPD",
+        "蒸馏"
+      ]
+    },
+    {
+      "key": "DiT笔记",
+      "title": "DiT笔记",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/DiT.md",
+      "cover": "./assets/images/project-diffusion.svg",
+      "excerpt": "用 Transformer 替换 U-Net 的扩散模型骨干，Sora / SD3 的底层架构。",
+      "tags": [
+        "VLM",
+        "DiT",
+        "Diffusion"
+      ]
+    },
+    {
+      "key": "反向传播笔记",
+      "title": "反向传播笔记",
+      "category": "ml",
+      "categoryLabel": "ML",
+      "type": "Note",
+      "path": "./notes/ml/backward.md",
+      "excerpt": "从损失函数到链式法则，一步步推导梯度回传与参数更新。",
+      "tags": [
+        "ML",
+        "反向传播",
+        "梯度下降"
       ]
     }
   ]
