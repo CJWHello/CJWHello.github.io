@@ -1,11 +1,3 @@
----
-title: "MOPD 学习笔记"
-cover: "./assets/images/project-dashboard.svg"
-excerpt: "多教师在线策略蒸馏：用多个领域 RL Teacher 合并能力，面向 LLM 后训练的面试回答版。"
-tags: ["LLM", "MOPD", "OPD", "Post-training", "蒸馏"]
-type: "Note"
----
-
 # MOPD 学习笔记
 
 > MOPD（Multi-Teacher On-Policy Distillation）一句话概括：**让 Student 在自己的生成轨迹上，同时向多个领域 Teacher 学习，把多种专项能力合进一个模型。**

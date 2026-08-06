@@ -1,11 +1,3 @@
----
-title: "VAE 学习笔记"
-cover: "./assets/images/project-vision.svg"
-excerpt: "从编码器、重参数化到 KL 正则，理解 Latent Diffusion 的图像压缩底座。"
-tags: ["VAE", "Latent Diffusion", "VLM"]
-type: "Note"
----
-
 # VAE 学习笔记
 
 > VAE（Variational Autoencoder）一句话概括：**把样本压成一个概率分布，再从分布中采样并重建样本**。它不是只学一个确定向量，而是让隐空间连续、可采样、可生成。

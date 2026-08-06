@@ -1,11 +1,3 @@
----
-title: "DDPM 学习笔记"
-cover: "./assets/images/project-diffusion.svg"
-excerpt: "从前向加噪到反向去噪，理解扩散模型最基础的训练与采样公式。"
-tags: ["DDPM", "Diffusion", "VLM"]
-type: "Note"
----
-
 # DDPM 学习笔记
 
 > DDPM（Denoising Diffusion Probabilistic Model）一句话概括：**训练网络学会一步步去掉高斯噪声**。训练时从干净图加噪，推理时从纯噪声反向生成图像。

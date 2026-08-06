@@ -1,11 +1,3 @@
----
-title: "DiT 学习笔记"
-cover: "./assets/images/project-diffusion.svg"
-excerpt: "用 Transformer 替换 U-Net 的扩散模型骨干，Sora / SD3 的底层架构。"
-tags: ["DiT", "Diffusion", "Transformer", "VLM"]
-type: "Note"
----
-
 # DiT 学习笔记
 
 > DiT（Diffusion Transformer）一句话概括：**把扩散模型里的去噪网络 U-Net 换成 Transformer**。图像先被压成 latent，再切成 patch 当作 token，剩下的事情就交给标准 Transformer Block。
