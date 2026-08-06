@@ -92,6 +92,22 @@
       ]
     },
     {
+      "key": "MOPD笔记",
+      "title": "MOPD笔记",
+      "category": "llm",
+      "categoryLabel": "LLM",
+      "type": "Note",
+      "path": "./notes/llm/MOPD.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "多教师在线策略蒸馏：用多个领域 RL Teacher 合并能力，面向 LLM 后训练的面试回答版。",
+      "tags": [
+        "LLM",
+        "MOPD",
+        "OPD",
+        "蒸馏"
+      ]
+    },
+    {
       "key": "DiT笔记",
       "title": "DiT笔记",
       "category": "vlm",
