@@ -7,7 +7,12 @@
 
   const grid = document.querySelector(".notes-compact-grid");
   const filterBar = document.querySelector(".filter-bar");
+  const pagination = document.querySelector("[data-notes-pagination]");
   if (!grid || !filterBar) return;
+
+  const pageSize = 8;
+  let activeFilter = "all";
+  let currentPage = 1;
 
   fetch("./data/notes.json")
     .then((response) => {
@@ -18,7 +23,7 @@
       const notes = Array.isArray(payload.notes) ? payload.notes : [];
       if (!notes.length) return;
       renderFilters(notes);
-      renderNotes(notes, "all");
+      renderNotes(notes);
     })
     .catch(() => {
       /* Keep static fallback cards. */
@@ -64,19 +69,68 @@
 
     filterBar.querySelectorAll("[data-filter]").forEach((button) => {
       button.addEventListener("click", () => {
-        const filter = button.dataset.filter || "all";
+        activeFilter = button.dataset.filter || "all";
+        currentPage = 1;
         filterBar.querySelectorAll("[data-filter]").forEach((item) => {
           item.classList.toggle("active", item === button);
         });
-        renderNotes(notes, filter);
+        renderNotes(notes);
       });
     });
   }
 
-  function renderNotes(notes, filter) {
-    const visibleNotes = filter === "all" ? notes : notes.filter((note) => note.category === filter);
-    grid.innerHTML = visibleNotes.map((note, index) => renderCard(note, index)).join("");
+  function renderNotes(notes) {
+    const visibleNotes = activeFilter === "all" ? notes : notes.filter((note) => note.category === activeFilter);
+    const pageCount = Math.max(1, Math.ceil(visibleNotes.length / pageSize));
+    currentPage = Math.min(currentPage, pageCount);
+    const start = (currentPage - 1) * pageSize;
+    const pageNotes = visibleNotes.slice(start, start + pageSize);
+
+    grid.innerHTML = pageNotes.map((note, index) => renderCard(note, start + index)).join("");
     grid.querySelectorAll(".reveal").forEach((node) => node.classList.add("is-visible"));
+    renderPagination(notes, pageCount, visibleNotes.length);
+  }
+
+  function renderPagination(notes, pageCount, total) {
+    if (!pagination) return;
+    if (total <= pageSize) {
+      pagination.innerHTML = "";
+      pagination.hidden = true;
+      return;
+    }
+
+    pagination.hidden = false;
+    const pageButtons = Array.from({ length: pageCount }, (_, index) => {
+      const page = index + 1;
+      const activeClass = page === currentPage ? " active" : "";
+      const currentAttr = page === currentPage ? ' aria-current="page"' : "";
+      return `<button class="notes-page-button${activeClass}" type="button" data-page="${page}"${currentAttr}>${page}</button>`;
+    }).join("");
+
+    pagination.innerHTML = `
+      <button class="notes-page-button notes-page-arrow" type="button" data-page-action="prev" aria-label="Previous page" ${currentPage === 1 ? "disabled" : ""}>
+        <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+      </button>
+      ${pageButtons}
+      <button class="notes-page-button notes-page-arrow" type="button" data-page-action="next" aria-label="Next page" ${currentPage === pageCount ? "disabled" : ""}>
+        <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+      </button>
+    `;
+
+    pagination.querySelectorAll("[data-page]").forEach((button) => {
+      button.addEventListener("click", () => {
+        currentPage = Number(button.dataset.page) || 1;
+        renderNotes(notes);
+      });
+    });
+
+    pagination.querySelectorAll("[data-page-action]").forEach((button) => {
+      button.addEventListener("click", () => {
+        currentPage += button.dataset.pageAction === "next" ? 1 : -1;
+        currentPage = Math.min(Math.max(currentPage, 1), pageCount);
+        renderNotes(notes);
+      });
+    });
   }
 
   function renderCoverTitle(title) {
@@ -102,9 +156,10 @@
     const tags = (note.tags || []).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
     const categoryLabel = note.categoryLabel || formatCategoryLabel(note.category);
     const volume = String(index + 1).padStart(2, "0");
+    const title = note.title || "Untitled Note";
 
     return `
-      <a class="project-card note-card-link note-book-card reveal is-visible" href="${href}" data-category="${escapeHtml(note.category || "")}" aria-label="阅读 ${escapeHtml(note.title || "笔记")}">
+      <a class="project-card note-card-link note-book-card reveal is-visible" href="${href}" data-category="${escapeHtml(note.category || "")}" aria-label="Read ${escapeHtml(title)}">
         <span class="note-corner note-corner-top-left" aria-hidden="true"></span>
         <span class="note-corner note-corner-top-right" aria-hidden="true"></span>
         <span class="note-corner note-corner-bottom-left" aria-hidden="true"></span>
@@ -116,7 +171,7 @@
             <span class="note-cover-crest-ring"></span>
             <span class="note-cover-crest-core">${renderCrestLabel(note)}</span>
           </div>
-          <h2 class="note-cover-title">${renderCoverTitle(note.title || "未命名笔记")}</h2>
+          <h2 class="note-cover-title">${renderCoverTitle(title)}</h2>
           <div class="tech-stack">${tags}</div>
         </div>
       </a>

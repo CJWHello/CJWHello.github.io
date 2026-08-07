@@ -1161,6 +1161,53 @@ h3 {
   margin-top: 14px;
 }
 
+.notes-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.notes-pagination[hidden] {
+  display: none;
+}
+
+.notes-page-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.065);
+  font-weight: 750;
+  transition: color 180ms ease, background 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.notes-page-button:hover:not(:disabled),
+.notes-page-button.active {
+  color: var(--text);
+  border-color: rgba(0, 229, 255, 0.35);
+  background: rgba(91, 140, 255, 0.18);
+}
+
+.notes-page-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.notes-page-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.notes-page-arrow {
+  width: 40px;
+  padding: 0;
+}
+
 .project-card {
   position: relative;
   overflow: hidden;
