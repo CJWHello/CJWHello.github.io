@@ -78,6 +78,20 @@
       ]
     },
     {
+      "key": "vLLM笔记",
+      "title": "vLLM笔记",
+      "category": "llm",
+      "categoryLabel": "LLM",
+      "type": "Note",
+      "path": "./notes/llm/vLLM.md",
+      "excerpt": "从 PagedAttention、连续批处理到服务部署，快速理解 vLLM 如何提升大模型推理效率。",
+      "tags": [
+        "LLM",
+        "vLLM",
+        "推理部署"
+      ]
+    },
+    {
       "key": "OPD笔记",
       "title": "OPD笔记",
       "category": "llm",
