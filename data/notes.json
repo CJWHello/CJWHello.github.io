@@ -167,6 +167,21 @@
       ]
     },
     {
+      "key": "CLIP笔记",
+      "title": "CLIP笔记",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/CLIP.md",
+      "cover": "./assets/images/project-vision.svg",
+      "excerpt": "把图片和文字映射到同一个向量空间，靠相似度完成检索、分类和条件对齐。",
+      "tags": [
+        "VLM",
+        "CLIP",
+        "图文对齐"
+      ]
+    },
+    {
       "key": "反向传播笔记",
       "title": "反向传播笔记",
       "category": "ml",
