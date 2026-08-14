@@ -78,6 +78,51 @@
       ]
     },
     {
+      "key": "MSA笔记",
+      "title": "MSA笔记",
+      "category": "llm",
+      "categoryLabel": "LLM",
+      "type": "Note",
+      "path": "./notes/llm/MSA.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "从 Q、K、V 到多头拼接，通俗理解 MSA 的计算流程、复杂度、KV Cache 与常见变体。",
+      "tags": [
+        "LLM",
+        "MSA",
+        "Attention"
+      ]
+    },
+    {
+      "key": "MLA笔记",
+      "title": "MLA笔记",
+      "category": "llm",
+      "categoryLabel": "LLM",
+      "type": "Note",
+      "path": "./notes/llm/MLA.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "理解 MLA 如何用低维潜变量压缩 K/V，减少 KV Cache，并对比 MHA 与 GQA。",
+      "tags": [
+        "LLM",
+        "MLA",
+        "KV Cache"
+      ]
+    },
+    {
+      "key": "GQA笔记",
+      "title": "GQA笔记",
+      "category": "llm",
+      "categoryLabel": "LLM",
+      "type": "Note",
+      "path": "./notes/llm/GQA.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "从分组共享 K/V 到缓存计算，通俗理解 GQA 如何平衡模型效果与推理效率。",
+      "tags": [
+        "LLM",
+        "GQA",
+        "Attention"
+      ]
+    },
+    {
       "key": "vLLM笔记",
       "title": "vLLM笔记",
       "category": "llm",
@@ -179,6 +224,21 @@
         "VLM",
         "CLIP",
         "图文对齐"
+      ]
+    },
+    {
+      "key": "BLIP笔记",
+      "title": "BLIP笔记",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/BLIP.md",
+      "cover": "./assets/images/project-vision.svg",
+      "excerpt": "从 ITC、ITM 到语言建模，理解 BLIP 如何统一图文理解与文本生成，以及 BLIP-2 的 Q-Former。",
+      "tags": [
+        "VLM",
+        "BLIP",
+        "图文理解"
       ]
     },
     {
