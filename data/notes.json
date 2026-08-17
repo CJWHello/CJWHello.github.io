@@ -234,11 +234,27 @@
       "type": "Note",
       "path": "./notes/vlm/BLIP.md",
       "cover": "./assets/images/project-vision.svg",
-      "excerpt": "从 ITC、ITM 到语言建模，理解 BLIP 如何统一图文理解与文本生成，以及 BLIP-2 的 Q-Former。",
+      "excerpt": "以 BLIP-2 为主：冻结视觉模型与 LLM，通过 Q-Former 完成视觉信息选择、桥接与语言生成。",
       "tags": [
         "VLM",
         "BLIP",
-        "图文理解"
+        "Q-Former",
+        "视觉语言生成"
+      ]
+    },
+    {
+      "key": "ViT笔记",
+      "title": "ViT笔记",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/ViT.md",
+      "cover": "./assets/images/project-vision.svg",
+      "excerpt": "从 Patch Embedding、位置编码到 Transformer Encoder，系统理解 ViT 如何把图片变成 Token。",
+      "tags": [
+        "VLM",
+        "ViT",
+        "视觉Transformer"
       ]
     },
     {

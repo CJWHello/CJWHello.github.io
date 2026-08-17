@@ -1,355 +1,591 @@
-# DiT 学习笔记
+# DiT（Diffusion Transformer）学习笔记
 
-> DiT（Diffusion Transformer）一句话概括：**把扩散模型里的去噪网络 U-Net 换成 Transformer**。图像先被压成 latent，再切成 patch 当作 token，剩下的事情就交给标准 Transformer Block。
+> DiT 是扩散模型中的 Transformer denoiser：在带噪 Latent 上运行，把二维 latent 切成 patch token，用条件化 Transformer 预测噪声。它替换的是 U-Net denoiser，不是新的 diffusion algorithm。
 
-核心价值在于**可扩展性**：U-Net 靠堆卷积、加注意力层来变强，收益很快见顶；而 Transformer 只要加宽加深就能稳定涨点（Scaling Law）。Sora、Stable Diffusion 3、PixArt 都是 DiT 路线。
+本文面向已掌握 Transformer、ViT 和 Diffusion 的读者，重点解释设计动机、数学原理与 Tensor Shape。
 
----
+## 目录
 
-# 前置：扩散模型在做什么
-
-| 阶段 | 做的事 |
-| ---- | ------ |
-| 前向加噪 | 对干净图 \(x_0\) 逐步加高斯噪声，第 \(t\) 步得到 \(x_t\) |
-| 反向去噪 | 训练一个网络，输入 \(x_t\) 和步数 \(t\)，预测这一步加进去的噪声 |
-| 推理阶段 | 从纯噪声出发，反复调用网络减噪，还原出图像 |
-
-前向加噪可以一步到位：
-
-\[
-x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,
-\quad \epsilon\sim\mathcal N(0,I)
-\]
-
-训练目标就是让网络 \(\epsilon_\theta\) 把噪声猜准：
-
-\[
-L=\mathbb E_{x_0,\epsilon,t}\left\|\epsilon-\epsilon_\theta(x_t,t,c)\right\|^2
-\]
-
-其中 \(c\) 是条件（类别标签、文本 embedding 等）。
-
-> **DiT 只替换了 \(\epsilon_\theta\) 这个网络，扩散的数学框架完全没动。**
+- [1. Diffusion](#1-diffusion)
+- [2. DiT 架构](#2-dit-架构)
+- [3. Patchify](#3-patchify)
+- [4. Conditioning](#4-conditioning)
+- [5. DiT Block](#5-dit-block)
+- [6. AdaLN-Zero](#6-adaln-zero)
+- [7. Final Layer 与采样](#7-final-layer-与采样)
+- [8. Tensor Shape Flow](#8-tensor-shape-flow)
+- [9. Mini-DiT](#9-mini-dit)
+- [10. DiT vs ViT vs U-Net](#10-dit-vs-vit-vs-u-net)
+- [11. 原论文与 Scaling](#11-原论文与-scaling)
+- [12. 误区与 Cheat Sheet](#12-误区与-cheat-sheet)
 
 ---
 
-## 训练流程
+## 1. Diffusion
 
-输入图文对，取出原图\(x_0\)与文本条件c。随机采样扩散时间步t和高斯噪声\(\epsilon\)，通过扩散闭式公式一步得到带噪图像\(x_t\)。将\(x_t\)、时间步t、文本条件c送入 DiT，DiT 基于 Transformer 输出预测噪声\(\hat\epsilon\)。
+### 1.1 Forward Diffusion
 
-## Loss计算
-
-损失使用 MSE 均方误差，计算**预测噪声\(\hat\epsilon\)与真实噪声\(\epsilon\)**之间的差距，并非对比原图。对损失做反向传播，更新 DiT 网络权重，优化目标是让网络尽可能准确还原被加入图像的噪声。
-
-## 推理阶段
-
-### 概述
-
-> DiT 推理从输入文本开始，首先把文本编码为条件 embedding。初始化一张纯高斯噪声图，从最大时间步 T 开始迭代。每一轮将带噪图、当前时间步、文本条件输入 DiT，得到预测噪声，再通过扩散采样公式算出噪声更低的\(x_{t‑1}\)。不断递减时间步循环去噪，直到 t=0，得到最终生成图片。DiT 本身只负责预测噪声，图像的更新依靠扩散采样公式。
-
-### 举例
-
-假设总时间步 \(T=1000\)，输入文本：**一只坐在草地上的橘猫**。
-
-DiT 推理从输入文本开始，首先通过 CLIP 文本编码器，把 “一只坐在草地上的橘猫” 编码为条件 embedding。初始化一张和目标图像尺寸一致的纯高斯噪声图 \(x_{1000}\)，从最大时间步 \(t=1000\) 开始迭代。
-
-每一轮将带噪图 \(x_t\)、当前时间步 t、文本条件 embedding 输入 DiT，得到网络预测噪声 \(\hat\epsilon\)，再代入 DDPM 采样公式，计算出噪声更少的 \(x_{t-1}\)。
-
-时间步依次递减：\(t=1000 \to999 \to998……\)，循环反复做预测噪声、更新图像，直到 \(t=0\)，输出清晰的橘猫生成图片。
-
-DiT 本身只负责预测噪声，图像的更新、降噪计算完全依靠扩散采样公式完成。
-
-# DiT 的完整链路
-
-```
-图像 → VAE Encoder → latent (32×32×4)
-     → Patchify 切块 → token 序列
-     → + 位置编码
-     → N × DiT Block（条件通过 adaLN-Zero 注入）
-     → Linear 解码 → 预测噪声 & 方差
-     → 去噪迭代 → VAE Decoder → 生成图
-```
-
-## 1. 在 latent 空间工作
-
-直接对 256×256×3 的像素做 Transformer，token 数爆炸、算力吃不消。所以先用预训练 VAE 把图压缩 8 倍：
+每一步向干净样本 x₀ 加高斯噪声：
 
 \[
-256\times256\times3 \;\xrightarrow{\text{VAE}}\; 32\times32\times4
+q(x_t\mid x_{t-1})=
+\mathcal{N}(\sqrt{1-\beta_t}x_{t-1},\beta_t I).
 \]
 
-**扩散过程全部发生在这个 latent 上**，生成完再解码回像素。这就是 Latent Diffusion 的思路，DiT 沿用。
-
-## 2. Patchify：把图变成 token
-
-把 \(32\times32\) 的 latent 按 \(p\times p\) 切块，每块拉平后线性投影成一个 \(d\) 维 token：
+其中 t 是时间步，βₜ 是噪声日程，αₜ = 1 - βₜ，ᾱₜ = ∏ₛ₌₁ᵗ αₛ。高斯分布可合并，因此可以一步得到任意 xₜ：
 
 \[
-T=\left(\frac{32}{p}\right)^2
+x_t=\sqrt{\bar\alpha_t}x_0+
+\sqrt{1-\bar\alpha_t}\epsilon,\qquad
+\epsilon\sim\mathcal{N}(0,I).
 \]
 
-| patch size \(p\) | token 数 \(T\) | 计算量 | 生成质量 |
-| ---------------- | -------------- | ------ | -------- |
-| 8 | 16 | 最小 | 最差 |
-| 4 | 64 | 中等 | 中等 |
-| 2 | 256 | 最大 | 最好 |
+左项是保留的信号，右项是加入的噪声。DiT 看到 xₜ、t 和条件 c，学习恢复去噪方向。
 
-> 结论：**patch 越小、token 越多、效果越好**，但 FLOPs 按 \(T^2\) 涨。论文里最强的配置叫 DiT-XL/2，就是 XL 规模 + patch=2。
+~~~mermaid
+flowchart LR
+  A["clean x₀"] --> B["sample t and ε"]
+  B --> C["xₜ = √ᾱₜx₀ + √(1-ᾱₜ)ε"]
+  C --> D["DiT denoiser"]
+  D --> E["ε̂"]
+  E --> F["reverse scheduler"]
+  F --> G["generated x̂₀"]
+~~~
 
-切完加上固定的 sin-cos 位置编码，让模型知道每个 patch 的空间位置。
+### 1.2 Training Objective
 
-## 3. 条件注入：adaLN-Zero
+最常见的 noise prediction loss：
 
-DiT 需要吃两个额外信息：**时间步 \(t\)** 和 **条件 \(c\)**（类别/文本）。论文对比了四种注入方式：
+\[
+\mathcal{L}_\epsilon=
+\mathbb{E}_{x_0,\epsilon,t}
+\left[\left\|\epsilon-\epsilon_\theta(x_t,t,c)\right\|_2^2\right].
+\]
 
-| 方式 | 做法 | 效果 |
+也可以预测 x₀ 或 velocity v；这是 diffusion 的不同 parameterization，不是 DiT 的区别。原始 DiT 沿用 ADM 的 learned diagonal covariance，因此默认输出噪声和方差相关参数，输出 channel 为 2C；只预测噪声时为 C。[1]
+
+---
+
+## 2. DiT 架构
+
+原始 DiT 在 latent space 做扩散。ImageNet 256 设置使用 VAE，将图像压缩为典型的 4×32×32 latent，再对 latent 加噪。[1][4]
+
+~~~mermaid
+flowchart TD
+  I["image"] --> V["VAE Encoder"]
+  V --> Z["latent z₀: [B,C,H,W]"]
+  Z --> N["noisy zₜ"]
+  N --> P["Patchify + projection"]
+  P --> E["tokens + fixed 2D position"]
+  T["t: [B]"] --> TE["sinusoidal + MLP"]
+  Y["class y: [B]"] --> YE["class / null embedding"]
+  TE --> C["condition c: [B,D]"]
+  YE --> C
+  E --> DB["DiT Blocks × L"]
+  C --> DB
+  DB --> FL["Final Layer"]
+  FL --> U["Unpatchify"]
+  U --> O["noise / variance prediction"]
+  O --> S["reverse scheduler"]
+  S --> VD["VAE Decoder"]
+  VD --> OUT["image"]
+~~~
+
+DiT 可以看作“用于 denoising 的 ViT”，但输入是带噪 latent，输出必须与空间位置对齐，且每个 block 都接收 timestep/class condition。
+
+---
+
+## 3. Patchify
+
+### 3.1 形状与动机
+
+输入 latent 为 xₜ: [B,C,H,W]，patch size 为 p：
+
+\[
+N=\frac{H}{p}\frac{W}{p},\qquad
+[B,C,H,W]\rightarrow[B,N,p^2C]\rightarrow[B,N,D].
+\]
+
+N 是 patch 数，p²C 是一个 patch 展平后的维度，D 是 Transformer hidden size。Conv2d(C,D,kernel_size=p,stride=p) 等价于切不重叠 patch 后共享线性投影。
+
+例：x: [2,4,32,32]、p=2，则 N=256、p²C=16，得到 [2,256,16]，投影后得到 [2,256,D]。
+
+~~~mermaid
+flowchart LR
+  A["xₜ: [B,C,H,W]"] --> B["split p×p patches"]
+  B --> C["flatten: [B,N,p²C]"]
+  C --> D["linear / Conv2d"]
+  D --> E["tokens: [B,N,D]"]
+~~~
+
+### 3.2 Patch size 与计算量
+
+全局 Attention 的主要复杂度为：
+
+\[
+O(N^2D),\qquad N=\frac{HW}{p^2}.
+\]
+
+p 从 4 降到 2 时，N 变成 4 倍，Attention matrix [B,h,N,N] 约变成 16 倍。小 patch 细节更好，但并非无代价。
+
+### 3.3 Position Embedding
+
+Self-Attention 不知道 token 的二维位置。原始 DiT 使用固定 2D sin-cos position：
+
+\[
+X^{(0)}=E_{\mathrm{patch}}(x_t)+P,\qquad P:[1,N,D].
+\]
+
+P 只描述 patch 网格位置，不能替代 timestep embedding。
+
+~~~mermaid
+flowchart TD
+  A["latent H×W"] --> B["patch grid H/p × W/p"]
+  B --> C["row-major positions"]
+  C --> D["fixed 2D sin-cos P"]
+  E["patch tokens [B,N,D]"] --> F["add P"]
+  D --> F
+  F --> G["X⁽⁰⁾ [B,N,D]"]
+~~~
+
+---
+
+## 4. Conditioning
+
+### 4.1 Timestep Embedding
+
+t: [B] 先编码为多频率 sin-cos，再用 MLP：
+
+\[
+t:[B]\rightarrow s(t):[B,D]\rightarrow
+e_t=\operatorname{MLP}(s(t)):[B,D].
+\]
+
+\[
+s_{2i}(t)=\cos(t\omega_i),\qquad
+s_{2i+1}(t)=\sin(t\omega_i).
+\]
+
+不同频率让模型区分噪声等级，MLP 学习如何把它变成 block control signal。
+
+### 4.2 Class Conditioning 与 CFG
+
+类别 embedding eᵧ: [B,D] 与 timestep embedding 相加：
+
+\[
+c=e_t+e_y,\qquad c:[B,D].
+\]
+
+Classifier-Free Guidance 训练时随机将 y 替换为 null label，采样时：
+
+\[
+\hat\epsilon_{\mathrm{cfg}}=
+\hat\epsilon_{\mathrm{uncond}}+
+s(\hat\epsilon_{\mathrm{cond}}-\hat\epsilon_{\mathrm{uncond}}).
+\]
+
+s 是 guidance scale，过大可能降低多样性。Position 是“在哪里”，timestep 是“噪声有多大”，class 是“生成什么”。
+
+~~~mermaid
+flowchart LR
+  T["t [B]"] --> S["sin-cos"] --> TM["timestep MLP [B,D]"]
+  Y["y [B]"] --> YE["class / null embedding [B,D]"]
+  TM --> A["add"]
+  YE --> A
+  A --> C["c [B,D]"]
+  C --> M["per-block shift / scale / gate"]
+~~~
+
+---
+
+## 5. DiT Block
+
+DiT block 是条件化 Pre-Norm Transformer：
+
+\[
+x\leftarrow x+g_1(c)\odot
+\operatorname{MSA}(\operatorname{AdaLN}_1(x,c)),
+\]
+
+\[
+x\leftarrow x+g_2(c)\odot
+\operatorname{MLP}(\operatorname{AdaLN}_2(x,c)).
+\]
+
+### 5.1 Attention
+
+对 X: [B,N,D]，头数 h，每头维度 dₕ = D/h：
+
+\[
+Q=XW_Q,\qquad K=XW_K,\qquad V=XW_V,
+\]
+
+\[
+\operatorname{Attention}(Q,K,V)=
+\operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_h}}\right)V.
+\]
+
+~~~text
+Q/K/V:          [B,h,N,d_h]
+QKᵀ:            [B,h,N,N]
+attention:      [B,h,N,N]
+merged output:  [B,N,D]
+~~~
+
+除以 √dₕ 防止点积过大导致 Softmax 饱和。DiT 使用双向全局 Attention，没有 causal mask。
+
+~~~mermaid
+flowchart LR
+  X["X [B,N,D]"] --> QKV["linear QKV"]
+  QKV --> R["reshape [B,h,N,dₕ]"]
+  R --> S["QKᵀ/√dₕ [B,h,N,N]"]
+  S --> SM["softmax"]
+  SM --> V["weights × V"]
+  V --> O["merge + projection [B,N,D]"]
+~~~
+
+### 5.2 MLP
+
+Attention 做 token mixing，MLP 做 channel mixing：
+
+\[
+[B,N,D]\rightarrow[B,N,rD]\xrightarrow{\mathrm{GELU}}
+[B,N,rD]\rightarrow[B,N,D].
+\]
+
+通常 r=4。
+
+---
+
+## 6. AdaLN-Zero
+
+普通 LayerNorm：
+
+\[
+\operatorname{LN}(x)=
+\frac{x-\mu(x)}{\sqrt{\sigma^2(x)+\varepsilon}}.
+\]
+
+AdaLN 由条件生成 shift 和 scale：
+
+\[
+\operatorname{AdaLN}(x,c)=
+(1+\operatorname{scale}(c))\odot\operatorname{LN}(x)
++\operatorname{shift}(c).
+\]
+
+调制向量 [B,D] 广播为 [B,1,D]，所以同一图的所有 patch 在该 block 使用同一个 condition。
+
+condition MLP 输出六组向量：
+
+\[
+(\Delta_1,\Gamma_1,g_1,\Delta_2,\Gamma_2,g_2)=f(c),
+\qquad [B,6D].
+\]
+
+它们是 Attention 与 MLP 的 shift、scale、gate。将该 MLP 最后一层零初始化，则初始所有调制量为 0，两条 residual branch 关闭，block 近似 identity，梯度可沿 residual path 传播。Zero 不是把 LayerNorm 输出设为零。
+
+~~~mermaid
+flowchart TD
+  C["c [B,D]"] --> M["SiLU + zero-init Linear"]
+  M --> S["shift / scale / gate [B,D]"]
+  X["x [B,N,D]"] --> LN["LayerNorm"]
+  LN --> MOD["(1+scale)×LN(x)+shift"]
+  S --> MOD
+  MOD --> BR["Attention / MLP"]
+  BR --> G["gate × branch"]
+  S --> G
+  X --> R["residual add"]
+  G --> R
+~~~
+
+原论文比较 in-context token、cross-attention、AdaLN 和 AdaLN-Zero；固定训练预算下 AdaLN-Zero 的 ImageNet-256 FID 表现最好，因此用于主实验。[1]
+
+---
+
+## 7. Final Layer 与采样
+
+最终 projection 和 unpatchify：
+
+\[
+[B,N,D]\rightarrow[B,N,p^2C_{\mathrm{out}}]
+\rightarrow[B,C_{\mathrm{out}},H,W].
+\]
+
+原始 DiT 的 Cₒᵤₜ=2C；只预测噪声时 Cₒᵤₜ=C。Final projection 也可零初始化，让初始 prediction 接近 0。
+
+~~~mermaid
+flowchart TD
+  Z["clean z₀"] --> T["sample t"]
+  E["ε"] --> X["zₜ=√ᾱₜz₀+√(1-ᾱₜ)ε"]
+  T --> X
+  X --> D["DiT(zₜ,t,y)"]
+  D --> P["ε̂"]
+  E --> L["MSE"]
+  P --> L
+  L --> U["backprop"]
+~~~
+
+~~~mermaid
+flowchart LR
+  A["z_T ~ N(0,I)"] --> B["DiT"]
+  B --> C["reverse scheduler"]
+  C --> D["repeat until ẑ₀"]
+  D --> E["VAE Decoder"]
+  E --> F["image"]
+~~~
+
+DiT 提供 prediction，DDPM/DDIM scheduler 决定 latent 如何更新，不能把二者混为一谈。
+
+---
+
+## 8. Tensor Shape Flow
+
+例：B=2、C=4、H=W=32、p=2、D=384、h=6，则 N=256、dₕ=64。learned variance 时 Cₒᵤₜ=8。
+
+~~~mermaid
+flowchart TD
+  A["[B,4,32,32]"] --> B["PatchEmbed p=2"]
+  B --> C["[B,256,384]"]
+  T["t,y -> c [B,384]"] --> D["DiT Blocks × L"]
+  C --> D
+  D --> F["[B,256,384]"]
+  F --> G["Final Linear"]
+  G --> H["[B,256,2²×8]=[B,256,32]"]
+  H --> I["Unpatchify"]
+  I --> J["[B,8,32,32]"]
+~~~
+
+| 阶段 | Shape | 原因 |
 | ---- | ---- | ---- |
-| In-context | 把 t、c 当成额外 token 拼进序列 | 一般 |
-| Cross-Attention | 加一层交叉注意力 | 较好，但参数多 15% |
-| adaLN | 用 t、c 回归出 LayerNorm 的缩放/平移参数 | 更好，几乎不加算力 |
-| **adaLN-Zero** | adaLN 基础上再加一个缩放门控，初始化为 0 | **最好** |
-
-adaLN 的核心：LayerNorm 原本的仿射参数 \(\gamma,\beta\) 不再是可学习常量，而是**由条件动态生成**：
-
-\[
-\gamma,\beta,\alpha=\mathrm{MLP}\big(\mathrm{emb}(t)+\mathrm{emb}(c)\big)
-\]
-
-\[
-\mathrm{adaLN}(h)=\gamma\odot\mathrm{LayerNorm}(h)+\beta
-\]
-
-**Zero 的含义**：残差分支输出再乘一个门控 \(\alpha\)，且把生成 \(\alpha\) 的那层权重初始化为 0。
-
-\[
-h \leftarrow h+\alpha\odot\mathrm{Attn}\big(\mathrm{adaLN}(h)\big)
-\]
-
-训练刚开始 \(\alpha=0\)，每个 Block 都是恒等映射，整个网络等价于一条直通的残差路径，**训练极其稳定**，之后再让模型自己学着把 \(\alpha\) 打开。这是 DiT 收敛快的关键 trick。
-
-## 4. DiT Block 结构
-
-```
-x, (t, c)
-  │
-  ├─ MLP(t+c) → γ1,β1,α1,γ2,β2,α2
-  │
-  ├─ adaLN(x; γ1,β1) → Multi-Head Self-Attention → ×α1 → 残差相加
-  │
-  └─ adaLN(x; γ2,β2) → FFN(MLP) → ×α2 → 残差相加
-```
-
-> 和标准 Transformer Block 的唯一区别：**LayerNorm 换成 adaLN，残差分支多了个 α 门控**。注意力是全局自注意力，没有因果 mask（图像不是自回归的）。
-
-## 5. 输出层
-
-最后一层做线性投影，把每个 token 还原成 \(p\times p\times 2C\)：一半通道预测**噪声**，一半预测**方差**，再拼回 latent 形状。
+| latent | [B,C,H,W] | 带噪 latent |
+| token | [B,N,D] | N=HW/p² |
+| Q/K/V | [B,h,N,dₕ] | D=hdₕ |
+| attention | [B,h,N,N] | 每个 query 看全部 key |
+| condition | [B,D] | 广播到 [B,1,D] |
+| final patch | [B,N,p²Cₒᵤₜ] | token 还原 patch |
+| prediction | [B,Cₒᵤₜ,H,W] | unpatchify |
 
 ---
 
-# DiT vs U-Net
+## 9. Mini-DiT
 
-| 维度 | U-Net | DiT |
-| ---- | ----- | --- |
-| 归纳偏置 | 强（卷积局部性、多尺度） | 弱（全靠数据学） |
-| 感受野 | 逐层扩大 | 第一层就全局 |
-| 小数据表现 | 更好 | 偏弱 |
-| 大数据 / 大算力 | 容易饱和 | 持续涨点 |
-| 条件注入 | Cross-Attention 为主 | adaLN-Zero |
-| 视频 / 多模态扩展 | 结构改造麻烦 | 拉成 token 就行 |
+以下代码只依赖 PyTorch，包含 PatchEmbed、TimestepEmbedder、Attention、MLP、DiTBlock、FinalLayer、DiT。
 
-> 一句话：**U-Net 靠先验，DiT 靠规模。** 数据和算力足够时，弱先验 + 强扩展性赢。
+~~~python
+import math
+import torch
+import torch.nn as nn
 
 
+def pos2d(dim, grid):
+    assert dim % 4 == 0
+    freq = 1.0 / (10000 ** (torch.arange(dim // 4) / (dim // 4)))
+    yy, xx = torch.meshgrid(torch.arange(grid), torch.arange(grid), indexing="ij")
+    def enc(pos):
+        a = pos.reshape(-1, 1).float() * freq.reshape(1, -1)
+        return torch.cat([a.sin(), a.cos()], dim=1)
+    return torch.cat([enc(yy), enc(xx)], dim=1)  # [N,D]
 
-**为什么 DiT 特别适合视频**：图像切 2D patch，视频就切 3D 时空 patch，token 序列变长而已，网络结构一行不用改。U-Net 想做同样的事就得重设计整套 3D 卷积。
+
+class PatchEmbed(nn.Module):
+    # [B,C,H,W] -> [B,N,D]
+    def __init__(self, c, d, p):
+        super().__init__()
+        self.proj = nn.Conv2d(c, d, kernel_size=p, stride=p)
+    def forward(self, x):
+        return self.proj(x).flatten(2).transpose(1, 2)
+
+
+class TimestepEmbedder(nn.Module):
+    # [B] -> [B,D]
+    def __init__(self, d, frequency_dim=256):
+        super().__init__()
+        self.f = frequency_dim
+        self.mlp = nn.Sequential(nn.Linear(self.f, d), nn.SiLU(), nn.Linear(d, d))
+    def forward(self, t):
+        half = self.f // 2
+        freq = torch.exp(-math.log(10000) *
+                         torch.arange(half, device=t.device) / half)
+        a = t.float()[:, None] * freq[None, :]
+        return self.mlp(torch.cat([a.cos(), a.sin()], dim=1))
+
+
+class Attention(nn.Module):
+    # [B,N,D] -> [B,N,D]
+    def __init__(self, d, heads):
+        super().__init__()
+        assert d % heads == 0
+        self.h, self.dh = heads, d // heads
+        self.qkv, self.proj = nn.Linear(d, 3*d), nn.Linear(d, d)
+    def forward(self, x):
+        b, n, d = x.shape
+        qkv = self.qkv(x).reshape(b, n, 3, self.h, self.dh)
+        q, k, v = qkv.permute(2, 0, 3, 1, 4)
+        w = (q * self.dh ** -0.5) @ k.transpose(-2, -1)
+        out = (w.softmax(-1) @ v).transpose(1, 2).reshape(b, n, d)
+        return self.proj(out)
+
+
+class MLP(nn.Module):
+    def __init__(self, d, ratio=4):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(d, ratio*d), nn.GELU(),
+                                 nn.Linear(ratio*d, d))
+    def forward(self, x):
+        return self.net(x)
+
+
+def modulate(x, shift, scale):
+    return x * (1 + scale[:, None]) + shift[:, None]
+
+
+class DiTBlock(nn.Module):
+    # x [B,N,D], c [B,D] -> [B,N,D]
+    def __init__(self, d, heads):
+        super().__init__()
+        self.n1 = nn.LayerNorm(d, elementwise_affine=False)
+        self.n2 = nn.LayerNorm(d, elementwise_affine=False)
+        self.attn, self.mlp = Attention(d, heads), MLP(d)
+        self.ada = nn.Sequential(nn.SiLU(), nn.Linear(d, 6*d))
+        nn.init.zeros_(self.ada[-1].weight)
+        nn.init.zeros_(self.ada[-1].bias)
+    def forward(self, x, c):
+        s1, sc1, g1, s2, sc2, g2 = self.ada(c).chunk(6, dim=1)
+        x = x + g1[:, None] * self.attn(modulate(self.n1(x), s1, sc1))
+        return x + g2[:, None] * self.mlp(modulate(self.n2(x), s2, sc2))
+
+
+class FinalLayer(nn.Module):
+    # [B,N,D] -> [B,N,p*p*Cout]
+    def __init__(self, d, p, cout):
+        super().__init__()
+        self.norm = nn.LayerNorm(d, elementwise_affine=False)
+        self.ada = nn.Sequential(nn.SiLU(), nn.Linear(d, 2*d))
+        self.linear = nn.Linear(d, p*p*cout)
+        nn.init.zeros_(self.ada[-1].weight); nn.init.zeros_(self.ada[-1].bias)
+        nn.init.zeros_(self.linear.weight); nn.init.zeros_(self.linear.bias)
+    def forward(self, x, c):
+        shift, scale = self.ada(c).chunk(2, dim=1)
+        return self.linear(modulate(self.norm(x), shift, scale))
+
+
+class DiT(nn.Module):
+    def __init__(self, size=16, p=2, c=4, d=128, depth=2, heads=4,
+                 classes=10, learn_sigma=True):
+        super().__init__()
+        assert size % p == 0 and d % 4 == 0
+        self.size, self.p, self.g = size, p, size // p
+        self.cout, self.classes = c * (2 if learn_sigma else 1), classes
+        self.patch, self.time = PatchEmbed(c, d, p), TimestepEmbedder(d)
+        self.label = nn.Embedding(classes + 1, d)  # final index is null
+        self.blocks = nn.ModuleList([DiTBlock(d, heads) for _ in range(depth)])
+        self.final = FinalLayer(d, p, self.cout)
+        self.register_buffer("pos", pos2d(d, self.g)[None], persistent=False)
+    def unpatchify(self, x):
+        b, n, _ = x.shape
+        assert n == self.g * self.g
+        x = x.view(b, self.g, self.g, self.p, self.p, self.cout)
+        x = x.permute(0, 5, 1, 3, 2, 4)
+        return x.reshape(b, self.cout, self.size, self.size)
+    def forward(self, x, t, y=None):
+        b = x.shape[0]
+        if y is None:
+            y = torch.full((b,), self.classes, device=x.device, dtype=torch.long)
+        x = self.patch(x) + self.pos                   # [B,N,D]
+        c = self.time(t) + self.label(y)              # [B,D]
+        for block in self.blocks:
+            x = block(x, c)
+        return self.unpatchify(self.final(x, c))
+
+
+if __name__ == "__main__":
+    model = DiT()
+    x = torch.randn(2, 4, 16, 16)       # [B,C,H,W]
+    t = torch.randint(0, 1000, (2,))    # [B]
+    y = torch.randint(0, 10, (2,))      # [B]
+    print(model(x, t, y).shape)          # torch.Size([2,8,16,16])
+~~~
+
+输出为 [2,8,16,16]，8 是 learned variance 的 2C。将 learn_sigma=False 可得到 [2,4,16,16]。AdaLN gate 与 FinalLayer projection 零初始化，刚创建的模型输出接近零是预期行为。
 
 ---
 
-# 要点速记
+## 10. DiT vs ViT vs U-Net
 
-- DiT = **Latent Diffusion 的框架 + Transformer 的骨干**，扩散公式没变。
-- 流程：**VAE 压缩 → Patchify → 位置编码 → N×DiT Block → 线性解码预测噪声**。
-- 条件（t 和 c）通过 **adaLN-Zero** 注入，零初始化门控让训练一开始就是恒等映射，稳定且收敛快。
-- patch 越小效果越好但算力越贵，DiT-XL/2 是甜点配置。
-- 最大卖点是 **Scaling Law**：算力上去质量线性变好，这是 Sora / SD3 选它的根本原因。
+| 维度 | U-Net denoiser | ViT | DiT |
+| ---- | ---- | ---- | ---- |
+| 目标 | denoising | 分类/表征 | denoising |
+| 基础单元 | CNN + multi-scale skip | Transformer | Transformer |
+| 空间先验 | 强：局部、多尺度 | 弱 | 弱 |
+| 全局上下文 | 需堆层或加 attention | 原生 | 原生 |
+| diffusion condition | time/cross-attention | 无必需设计 | AdaLN-Zero |
+| 输出 | 同分辨率 | task head | patch prediction |
+
+~~~mermaid
+flowchart LR
+  U["U-Net"] --> A["locality + multi-scale prior"]
+  V["ViT"] --> B["general token backbone"]
+  D["DiT"] --> C["Transformer denoiser + condition"]
+  C --> E["depth / width / token scaling<br/>at N² attention cost"]
+~~~
+
+DiT 的核心优势是 scaling path，不是“Transformer 天然优于 CNN”。U-Net 的归纳偏置在资源受限时很有价值；DiT 适合在大数据、大模型和大 compute 下沿 depth、width、token 数扩展。
 
 ---
 
-# Wan 系列：把 DiT 扩展到视频 Diffusion Model
+## 11. 原论文设计与 Scaling
 
-前面的原始 DiT 主要以图像、类别条件为例。Wan 系列（以下以 **Wan 2.1** 的公开架构为主）展示了 DiT 在文生视频 / 图生视频中的典型形态：**不再对一张 2D 图像去噪，而是在压缩后的视频 latent 上，用 Transformer 预测一段时空 token 的更新方向。**
+以下配置来自 DiT 原论文 Table 1：[1]
 
-它的完整生成链路可以概括为：
+| 配置 | depth | hidden size | heads | 参数量 |
+| ---- | ----: | ----: | ----: | ----: |
+| DiT-S | 12 | 384 | 6 | 33M |
+| DiT-B | 12 | 768 | 12 | 130M |
+| DiT-L | 24 | 1024 | 16 | 458M |
+| DiT-XL | 28 | 1152 | 16 | 675M |
 
-```text
-文本 prompt ──> UMT5 文本编码器 ───────────────┐
-                                                  ├─> Wan DiT（多层）─> velocity 预测
-高斯噪声 video latent ──> patchify + 3D RoPE ───┘                         │
-                                                                            v
-                      Flow Matching / ODE 采样，逐步得到干净 video latent
-                                                                            │
-视频 ──> Wan-VAE Encoder（训练时）                         Wan-VAE Decoder（推理结束）
-         4× 时间压缩、16×16 空间压缩  <───────────────────────────────────> 生成视频
-```
+后缀 /2、/4、/8 是 patch size。例如 DiT-XL/2 是 XL backbone 且 p=2。
 
-> 这里的 **DiT 仍然只是去噪器 / 向量场网络**；VAE 决定视频如何表示，文本编码器提供语义条件，Flow Matching 决定模型训练和采样时如何沿时间轨迹移动。
+原论文在 class-conditional ImageNet 256 latent diffusion 设置中的关键结论：
 
-## 1. 为什么视频不能直接套图像 DiT
+- 增大 model size 与 token 数通常带来更低 FID；
+- AdaLN-Zero 在比较的四种 condition 注入方式中表现最佳；
+- DiT-XL/2 有 675M 参数、单次前向约 119 GFLOPs；配合 CFG，论文报告 ImageNet-256 FID 为 2.27。[1]
 
-一段形状为 \(T\times H\times W\times 3\) 的视频，比一张图像多了时间维。若逐帧生成，模型容易出现主体变形、镜头不连续和前后帧闪烁；若直接在像素上做全局注意力，token 数又会不可接受。
+这些数据绑定原论文的 VAE、训练预算、采样协议和 CFG，不能脱离实验条件横向比较。后续 text-to-image、video、joint attention、flow matching 模型可以沿用 Transformer denoiser 思路，但不应都归为原始 DiT。
 
-Wan 的做法是先使用 **Wan-VAE** 进行时空压缩。对于输入视频 \(x\)：
+---
 
-\[
-x\in\mathbb R^{T\times H\times W\times 3}
-\quad\xrightarrow{\text{Wan-VAE}}\quad
-z\in\mathbb R^{T'\times H'\times W'\times C}
-\]
+## 12. 常见误区与 Cheat Sheet
 
-其压缩比例约为：
+### 常见误区
 
-\[
-T'\approx T/4,\qquad H'=H/16,\qquad W'=W/16
-\]
+1. DiT 是 denoiser backbone，不是 diffusion algorithm。
+2. timestep embedding 不等于 2D positional embedding。
+3. AdaLN-Zero 不等于把 LayerNorm 输出置零。
+4. patch 越小不必然越好，Attention 按 N² 增长。
+5. 2C 输出是 learned variance 的选择，不是所有 DiT 必须使用。
+6. CFG 需要 conditional/unconditional prediction 的组合。
+7. Transformer 并非每个 diffusion 任务都优于 U-Net。
 
-也就是说，视频的时间长度约缩小 4 倍，宽高各缩小 16 倍。这个 latent 保留动作、物体和镜头的主要结构，而大幅降低 DiT 需要处理的时空规模。
+### Cheat Sheet
 
-| 模块 | 在图像 DiT 中 | 在 Wan 视频模型中 |
-| ---- | ---- | ---- |
-| 表示空间 | 2D image latent | 3D video latent（时间 + 高 + 宽） |
-| VAE | 常见 8× 空间压缩 | 约 4× 时间、16×16 空间压缩 |
-| token | 2D patch | 3D 时空 patch |
-| 位置编码 | 2D sin-cos / RoPE | 时间、行、列三轴 3D RoPE |
-| 去噪目标 | 噪声、\(x_0\) 或 velocity | Wan 采用 flow-matching velocity |
+~~~text
+image -> VAE -> noisy latent [B,C,H,W]
+      -> Patchify [B,N,p²C] -> Embed + position [B,N,D]
+      -> DiT Block × L:
+           AdaLN-Zero(c) -> MSA -> gated residual
+           AdaLN-Zero(c) -> MLP -> gated residual
+      -> Final [B,N,p²Cout] -> Unpatchify [B,Cout,H,W]
+      -> noise / variance prediction -> scheduler sampling
+~~~
 
-## 2. 从视频 latent 到时空 token
+10 个关键点：N=HW/p²；Attention 是 [B,h,N,N]；condition 是 [B,D]；调制广播为 [B,1,D]；AdaLN-Zero 输出六组向量；gate 初始为零；Attention 做 token mixing；MLP 做 channel mixing；Final Layer 投影回 patch；DiT 的核心贡献是可扩展 Transformer denoiser。
 
-设压缩后的 latent 为 \(z_t\in\mathbb R^{T'\times H'\times W'\times C}\)。Wan 将它划分为三维 patch，每个 patch 线性投影为一个 token：
+## 参考资料
 
-\[
-N=\frac{T'}{p_t}\cdot\frac{H'}{p_h}\cdot\frac{W'}{p_w}
-\]
-
-其中 \((p_t,p_h,p_w)\) 是 temporal-height-width patch 大小。token 序列不是自然语言，所以还要告诉模型每个 token 位于第几帧、第几行、第几列。Wan 在注意力中的 Q/K 上应用 **3D RoPE**，把三轴坐标编码进相位旋转。
-
-相比把视频逐帧送入图像模型，时空 token 的自注意力可以直接建立“第 1 帧人物”和“第 40 帧人物”之间的联系，因此更利于保持身份、运动和镜头的一致性。
-
-## 3. Wan DiT Block：Self-Attention 管时空，Cross-Attention 管文本
-
-原始 DiT 常把条件通过 adaLN-Zero 注入。Wan 的公开实现则采用更适合长文本 token 条件的组合：**时空 Self-Attention + Text Cross-Attention + FFN**。时间步 embedding 通过调制 LayerNorm 注入每个残差分支。
-
-```text
-video tokens h, timestep t, text tokens y
-        │
-        ├─> RMSNorm / 调制 ─> Multi-Head Self-Attention + 3D RoPE ─> 残差相加
-        │                         （视频 token 彼此通信）
-        ├─> RMSNorm ────────> Cross-Attention(Q=h, K/V=y) ───────> 残差相加
-        │                         （视频 token 查询文本语义）
-        └─> RMSNorm / 调制 ─> FFN ───────────────────────────────> 残差相加
-```
-
-### 时空 Self-Attention
-
-所有视频 token 参与全注意力。对一个 token 来说，它既可以关注同一帧的背景和物体，也可以关注前后帧对应位置的状态：
-
-\[
-\mathrm{Attn}(Q,K,V)=\mathrm{softmax}\left(\frac{QK^T}{\sqrt d}\right)V
-\]
-
-3D RoPE 不改变公式，只改变 Q/K 的位置表示。它将时间、纵向和横向位置分别编码，使注意力能识别“同一物体跨帧移动”和“同一帧内的空间关系”。
-
-### Text Cross-Attention
-
-文本由 **UMT5-XXL** 编码为 token 序列 \(y\)。视频 token 作为 Query，文本 token 作为 Key/Value：
-
-\[
-\mathrm{CrossAttn}(h,y)=\mathrm{softmax}\left(\frac{(hW_Q)(yW_K)^T}{\sqrt d}\right)(yW_V)
-\]
-
-这与“把整句 prompt 池化成一个向量，再调制所有层”的做法不同：每个视频位置都能在不同层、不同去噪阶段选择性地关注 prompt 中的对象、动作或场景词。因此它尤其适合较长、结构复杂的提示词。
-
-### 图生视频额外条件
-
-在 I2V 模型中，首帧图像先经视觉编码器（CLIP）得到图像语义 token，并与文本条件共同送入 DiT；同时首帧对应的 VAE latent 会作为已知条件拼接 / 注入到带噪视频 latent。这样模型既获得高层的图像语义，也获得保持首帧外观所需的低层 latent 信息。
-
-## 4. Wan 为什么使用 Flow Matching
-
-DDPM 通常让网络预测噪声 \(\epsilon\)。Wan 采用 **Flow Matching**，网络预测从噪声分布走向数据分布的速度（velocity）。令 \(x_0\) 为干净视频 latent，\(x_1\sim\mathcal N(0,I)\) 为噪声 latent，可用线性路径表示中间状态：
-
-\[
-x_t=(1-t)x_0+t x_1,\qquad t\in[0,1]
-\]
-
-沿该路径的真实速度为：
-
-\[
-v^*(x_t,t)=x_1-x_0
-\]
-
-DiT 学习预测 \(v_\theta(x_t,t,c)\)，训练损失为：
-
-\[
-\mathcal L=\mathbb E\left[\left\|v_\theta(x_t,t,c)-(x_1-x_0)\right\|^2\right]
-\]
-
-推理时从 \(x_1\) 出发，按反方向数值积分 ODE：
-
-\[
-\frac{dx}{dt}=v_\theta(x,t,c)
-\]
-
-经过有限次 Euler、Heun 或其他 ODE solver 更新，得到接近 \(x_0\) 的干净 latent，再由 Wan-VAE Decoder 解码成视频。
-
-> 不要把 “预测 velocity” 理解成预测物体的运动速度。它是 **latent 在生成轨迹中的变化方向**；视频中的人物运动，是模型在时空 latent 分布中学到的结果。
-
-## 5. 条件引导：CFG
-
-Wan 训练时会随机丢弃部分条件，使同一网络同时能够输出有条件和无条件的 velocity。推理时使用 Classifier-Free Guidance（CFG）增强 prompt 遵循度：
-
-\[
-v_{\mathrm{cfg}}=v_{\mathrm{uncond}}+s\left(v_{\mathrm{cond}}-v_{\mathrm{uncond}}\right)
-\]
-
-其中 \(s\) 是 guidance scale。\(s\) 较大时更贴近文本，但过大可能牺牲自然的运动和画面稳定性；视频模型通常需要在语义遵循与时序连贯之间平衡。
-
-## 6. 一次文生视频的端到端过程
-
-以“雨夜街头，一名穿红色外套的人缓慢走过霓虹灯”为例：
-
-1. UMT5 将 prompt 编码为文本 token；按目标帧数与分辨率创建随机 video latent \(z_1\)。
-2. 每一个采样步中，Wan DiT 同时读取当前带噪时空 token、连续时间 \(t\) 和文本 token。
-3. Self-Attention 在全部时空 token 间建立一致性，Cross-Attention 让人物、红色外套、雨夜和霓虹等语义落到对应区域与帧上。
-4. DiT 输出 velocity；采样器沿反向 ODE 更新 latent，并按 CFG 合并条件与无条件预测。
-5. 若干步后得到干净 video latent，Wan-VAE Decoder 将其还原为连续视频帧。
-
-## 7. Wan 系列的结构演进
-
-| 系列 | 核心结构点 | 解决的问题 |
-| ---- | ---------- | ---------- |
-| Wan 2.1 T2V / I2V | Wan-VAE + 大规模视频 DiT + UMT5 条件 + 3D RoPE + Flow Matching | 用统一时空 token 建模文本驱动的视频生成 |
-| Wan 2.1 I2V | 在 T2V 主干上增加首帧视觉 / latent 条件 | 保持输入图像的主体、风格与构图，并生成后续运动 |
-| Wan 2.2 | 在 DiT 上引入高噪声与低噪声专家的 MoE 分工 | 不同去噪阶段关注不同难点，提高质量与训练 / 推理效率 |
-
-Wan 2.2 的直觉是：生成早期的 latent 几乎全是噪声，模型主要决定全局布局、镜头和运动趋势；生成后期则更需要纹理、边缘和局部细节。让两个专家分别擅长高噪声与低噪声阶段，比让所有参数在整个时间区间完成同一任务更有针对性。
-
-## 8. 与原始图像 DiT 的对应关系
-
-| 原始 DiT 概念 | Wan 中的对应物 |
-| ---- | ---- |
-| 图像 latent | 压缩后的视频 latent |
-| 2D Patchify | 3D 时空 Patchify |
-| 2D 位置编码 | 时间 + 高 + 宽的 3D RoPE |
-| 类别 embedding / adaLN 条件 | timestep 调制 + UMT5 Cross-Attention |
-| 预测噪声 \(\epsilon\) | 预测 Flow Matching velocity \(v\) |
-| DDPM 反向采样 | ODE 反向积分 + CFG |
-| VAE Decoder 输出图像 | Wan-VAE Decoder 输出视频 |
-
-## 9. 要点速记
-
-- Wan = **视频 VAE + 时空 DiT + 文本 Cross-Attention + Flow Matching**。
-- Wan-VAE 同时压缩时间与空间，避免在像素级视频上做昂贵的 Transformer 注意力。
-- 3D RoPE 给 token 加入帧、行、列坐标；全时空 Self-Attention 是时序一致性的结构基础。
-- 文本不是只压成一个条件向量，而是作为 token 通过 Cross-Attention 被每个视频位置动态读取。
-- Wan 预测的是 latent 的 **velocity**，采样器通过求解 ODE 从高斯噪声走向干净视频 latent。
-- Wan 2.2 进一步用按噪声阶段分工的 MoE，分别处理全局结构与末端细节。
+1. Peebles, W. & Xie, S. *Scalable Diffusion Models with Transformers*. ICCV 2023. [arXiv:2212.09748](https://arxiv.org/abs/2212.09748). DiT 原论文、AdaLN-Zero、Table 1 与 ImageNet-256 实验。
+2. Ho, J., Jain, A. & Abbeel, P. *Denoising Diffusion Probabilistic Models*. NeurIPS 2020. [arXiv:2006.11239](https://arxiv.org/abs/2006.11239).
+3. Dosovitskiy, A. et al. *An Image is Worth 16x16 Words*. ICLR 2021. [arXiv:2010.11929](https://arxiv.org/abs/2010.11929).
+4. Rombach, R. et al. *High-Resolution Image Synthesis with Latent Diffusion Models*. CVPR 2022. [arXiv:2112.10752](https://arxiv.org/abs/2112.10752).
