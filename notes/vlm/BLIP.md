@@ -1,366 +1,343 @@
-# BLIP-2 学习笔记：用 Q-Former 连接视觉模型与 LLM
+# BLIP 学习笔记
 
-> BLIP-2（Bootstrapping Language-Image Pre-training 2）连接冻结的 Vision Encoder 与冻结的 LLM，中间只训练 Q-Former 和投影层。它的重点是让 LLM 能看图后生成描述、回答问题和对话。
+> BLIP（Bootstrapping Language-Image Pre-training）是一类视觉语言预训练模型，目标是同时支持图文理解和文本生成。
 
-本文以最经典、最常用的 BLIP-2 为主。BLIP-1 是前身，核心是 ITC、ITM、LM 与 CapFilt；BLIP-2 的关键是 Q-Former 桥接两个冻结模型。
+本文分为两个部分：
+
+- **BLIP-1**：统一图文检索、匹配和生成，并用 CapFilt 清洗网页图文数据；
+- **BLIP-2**：用 Q-Former 连接冻结的 Vision Encoder 与 LLM，是目前更常被讨论的 BLIP 结构。
 
 ## 目录
 
-- [1. BLIP-2 解决什么问题](#1-blip-2-解决什么问题)
-- [2. 整体结构](#2-整体结构)
-- [3. Q-Former](#3-q-former)
-- [4. 两阶段训练](#4-两阶段训练)
-- [5. 计算与 Tensor Shape](#5-计算与-tensor-shape)
-- [6. BLIP-2 与 CLIP](#6-blip-2-与-clip)
-- [7. 推理与应用](#7-推理与应用)
-- [8. 局限与面试](#8-局限与面试)
-- [9. Cheat Sheet](#9-cheat-sheet)
+- [第一部分：BLIP-1](#第一部分blip-1)
+- [第二部分：BLIP-2](#第二部分blip-2)
+- [三、BLIP 与 CLIP 对比](#三blip-与-clip-对比)
+- [四、计算示例](#四计算示例)
+- [五、面试速记](#五面试速记)
 
 ---
 
-## 1. BLIP-2 解决什么问题
+## 第一部分：BLIP-1
 
-Vision Encoder 擅长提取图像特征，LLM 擅长理解和生成语言，但直接端到端训练二者成本很高，且它们的 hidden size、输入形式、训练目标并不相同。
+### 1. BLIP-1 解决什么问题
 
-BLIP-2 的做法：
+网页图文数据量大，但常有图片与标题不匹配、描述过短或含噪的问题。与此同时，CLIP 主要输出图文相似度，不负责生成完整文本。
 
-1. 冻结预训练 Vision Encoder，保留视觉知识；
-2. 冻结预训练 LLM，保留语言和生成能力；
-3. 训练 Q-Former，从视觉 token 选取语言任务需要的信息；
-4. 将选出的视觉 token 投影为 LLM 能理解的 soft visual prompt。
+BLIP-1 的目标是用一套视觉语言模型同时完成：
 
-这把大部分训练成本集中在桥接层，而非重新训练两个大模型。
+- 图文检索；
+- 图文匹配；
+- 图像描述；
+- 视觉问答。
 
-~~~mermaid
-flowchart LR
-  I["image"] --> VE["frozen Vision Encoder"]
-  VE --> V["visual tokens"]
-  Q["learnable query tokens"] --> QF["trainable Q-Former"]
-  V --> QF
-  QF --> P["visual prompt projection"]
-  P --> L["frozen LLM"]
-  T["question / text prompt"] --> L
-  L --> O["caption / answer / dialogue"]
-~~~
-
----
-
-## 2. 整体结构
-
-主链路可写为：
-
-\[
-V=E_{\mathrm{vision}}(image),
-\]
-
-\[
-Q_{\mathrm{out}}=Q\text{-Former}(Q,V),
-\]
-
-\[
-P=Q_{\mathrm{out}}W_{\mathrm{proj}},
-\qquad
-answer=LLM([P;\,text\ prompt]).
-\]
-
-其中 V 是冻结 Vision Encoder 输出，Q 是 learnable queries，Qout 是筛选后的视觉语言 token，P 是投影到 LLM embedding space 的连续视觉 prompt。
+### 2. BLIP-1 结构
 
 ~~~mermaid
 flowchart TD
-  A["image [B,3,H,W]"] --> B["frozen ViT"]
-  B --> C["vision tokens [B,Nv,Dv]"]
-  D["queries [B,Nq,Dq]"] --> E["Q-Former"]
-  C --> E
-  E --> F["Q output [B,Nq,Dq]"]
-  F --> G["projection"]
-  G --> H["visual prompt [B,Nq,Dllm]"]
-  I["text prompt"] --> J["text embedding"]
-  H --> K["concat visual + text"]
-  J --> K
-  K --> L["frozen LLM"]
+  I["image"] --> IE["Image Encoder"]
+  T["text"] --> TE["Text Encoder"]
+  IE --> ITC["ITC: global image feature"]
+  TE --> ITC
+  IE --> ME["Multimodal Encoder"]
+  T --> ME
+  ME --> ITM["ITM: match / not match"]
+  IE --> MD["Multimodal Decoder"]
+  MD --> LM["LM: generate caption"]
 ~~~
 
-Q-Former 用固定数量 Nq 的 query token 作为信息瓶颈：不把所有视觉 token 直接塞进 LLM，而是先提取与语言任务最相关的部分。这同时降低 LLM 上下文成本。
+BLIP-1 根据任务使用三种形态：
+
+| 形态 | 图像与文本关系 | 任务 |
+| ---- | ---- | ---- |
+| Image Encoder + Text Encoder | 两侧独立编码 | ITC、图文检索 |
+| Multimodal Encoder | Cross-Attention 交互 | ITM、VQA 理解 |
+| Multimodal Decoder | 图像作为条件，自回归生成 | 图像描述、文本生成 |
+
+### 3. 三个训练目标
+
+**ITC（Image-Text Contrastive）**：让匹配的图文 embedding 更接近，不匹配的更远，适合全局检索。
+
+**ITM（Image-Text Matching）**：将图像和文本放进 Multimodal Encoder，通过二分类判断是否匹配。由于有 Cross-Attention，它能学习更细的局部对应关系。
+
+**LM（Language Modeling）**：图像作为条件，按顺序预测下一个 token：
+
+\[
+\mathcal{L}_{\mathrm{LM}}
+=-\sum_{t=1}^{T}
+\log P(w_t\mid w_{<t},image).
+\]
+
+三个目标分别对应“全局对齐、细粒度匹配、文本生成”。
+
+### 4. CapFilt
+
+CapFilt（Captioning and Filtering）是 BLIP-1 的重要数据创新：
+
+1. Captioner 根据网页图片生成新的描述；
+2. Filter 判断原始文本或生成文本是否与图片匹配；
+3. 删除低质量图文对，保留更干净的数据；
+4. 用清洗后的数据继续预训练。
+
+~~~mermaid
+flowchart LR
+  A["noisy web image-text pairs"] --> B["Captioner generates captions"]
+  A --> C["Filter scores image-text match"]
+  B --> C
+  C --> D["clean image-text data"]
+  D --> E["train BLIP"]
+~~~
+
+> 它的核心思想是：用模型辅助清洗数据，降低人工标注和网页噪声的影响。
+
+### 5. BLIP-1 的局限
+
+- 图像、文本编码器和多模态模块通常需要联合训练，成本较高；
+- 架构与大模型耦合较强，不能直接复用一个现成的 LLM；
+- 模型的生成能力主要由自身的 Multimodal Decoder 提供，语言知识规模有限。
+
+这些问题引出了 BLIP-2。
 
 ---
 
-## 3. Q-Former
+## 第二部分：BLIP-2
 
-### 3.1 它是什么
+### 1. 核心思想
 
-Q-Former 是 Querying Transformer。它包含一组可学习 query token，原论文使用 32 个。这些 query 类似可学习的问题，从图像 token 中主动读取不同视觉信息。
+> BLIP-2 不重新训练完整 Vision Encoder 和 LLM，而是训练一个轻量的 Q-Former：
 
-Q-Former 的关键操作是 query 对视觉 token 的 Cross-Attention：
+~~~mermaid
+flowchart LR
+  I["image"] --> V["frozen Vision Encoder"]
+  V --> VT["visual tokens"]
+  Q["learnable query tokens"] --> QF["trainable Q-Former"]
+  VT --> QF
+  QF --> P["projection"]
+  P --> VP["soft visual prompt"]
+  VP --> L["frozen LLM"]
+  T["question / prompt"] --> L
+  L --> O["caption / answer"]
+~~~
+
+一句话：**BLIP-2 = 冻结视觉模型 + Q-Former + 冻结大语言模型。**
+
+这样做的原因：
+
+- 复用 Vision Encoder 已学到的视觉表示；
+- 复用 LLM 已学到的语言能力；
+- 用 Q-Former 解决两种模态的接口问题；
+- 大幅减少需要更新的参数。
+
+### 2. Q-Former 做什么
+
+Q-Former 使用一组可学习的 query token，从视觉 token 中提取语言任务相关的信息。它不是简单的平均池化，而是通过 Cross-Attention 主动读取视觉特征：
 
 \[
 Q_h=QW_Q,\qquad K_h=VW_K,\qquad V_h=VW_V,
 \]
 
 \[
-\operatorname{CrossAttn}(Q,V)=
-\operatorname{softmax}
+\operatorname{CrossAttn}(Q,V)
+=\operatorname{softmax}
 \left(\frac{Q_hK_h^\top}{\sqrt{d_h}}\right)V_h.
 \]
 
-视觉 token V 是 Key/Value，learnable queries Q 是 Query。不同 query 可学到不同的关注模式，例如物体、属性、动作或背景。
+Q 是 query token，V 是 Vision Encoder 输出的视觉 token。每个 query 可以学习关注不同区域或属性。
 
 ~~~mermaid
 flowchart LR
-  Q["queries [B,Nq,Dq]"] --> S["Self-Attention"]
-  S --> C["Cross-Attention"]
-  V["vision tokens [B,Nv,Dv]"] --> C
-  C --> M["MLP"]
-  M --> O["selected visual tokens [B,Nq,Dq]"]
+  Q["query tokens [B,Nq,Dq]"] --> SA["Self-Attention"]
+  SA --> CA["Cross-Attention"]
+  V["vision tokens [B,Nv,Dv]"] --> CA
+  CA --> M["MLP"]
+  M --> O["Q-Former output [B,Nq,Dq]"]
 ~~~
 
-### 3.2 为什么不是平均池化或普通 Projector
+Q-Former 的价值：
 
-平均池化让所有图像区域等权压缩；linear projector 只能改维度。Q-Former 能根据任务学习选择哪些区域值得传给 LLM，同时把大量视觉 token 压缩为固定数量 Nq 个 token。
-
-| 问题 | Q-Former 的作用 |
+| 问题 | 解决方式 |
 | ---- | ---- |
-| Vision Encoder 与 LLM 维度不同 | projection 映射到 LLM embedding space |
-| 全量视觉 token 太多 | 用 Nq 个 query 压缩 |
-| 两个冻结模型目标不同 | 学习视觉信息到语言任务的接口 |
+| Vision 与 LLM 维度不同 | projection 映射维度 |
+| 视觉 token 数太多 | Nq 个 query 压缩 |
+| 视觉表示不适合语言生成 | 通过训练学习视觉到语言的接口 |
 
----
+### 3. BLIP-2 两阶段训练
 
-## 4. 两阶段训练
+#### 阶段一：Vision-Language Representation Learning
 
-### 4.1 第一阶段：Vision-Language Representation Learning
+冻结 Vision Encoder，训练 Q-Former，使用三个目标：
 
-冻结 Vision Encoder，训练 Q-Former。BLIP-2 使用三种互补目标：
+| 目标 | 作用 |
+| ---- | ---- |
+| ITC | 全局图文对齐 |
+| ITM | 细粒度图文匹配 |
+| ITG | 图像条件文本生成 |
 
-| 目标 | 全称 | 作用 |
-| ---- | ---- | ---- |
-| ITC | Image-Text Contrastive | 图文全局对齐 |
-| ITM | Image-Text Matching | 判断图文是否匹配 |
-| ITG | Image-grounded Text Generation | 根据图像生成文字 |
-
-ITC 对比学习。图片 i 与文本 j 的分数：
+ITC 的相似度可写为：
 
 \[
 s_{ij}=\frac{\hat v_i^\top\hat t_j}{\tau}.
 \]
 
-图到文、文到图各做一次 Cross-Entropy：
+ITM 使用 match / not-match 分类；ITG 使用自回归语言损失，让 query token 学会提供生成所需的视觉信息。
 
-\[
-\mathcal L_{\mathrm{ITC}}=
-\frac{1}{2}\left(
-\operatorname{CE}(S,\mathrm{diag})+
-\operatorname{CE}(S^\top,\mathrm{diag})
-\right).
-\]
+#### 阶段二：Vision-to-Language Generative Learning
 
-ITM 训练 match / not-match 分类器，通常采样 hard negatives，也就是很像但实际不匹配的图文对。ITG 用语言模型损失让 query token 对生成有用：
-
-\[
-\mathcal L_{\mathrm{ITG}}=
--\sum_{t=1}^{T}\log P(w_t\mid w_{<t},Q_{\mathrm{out}},image).
-\]
-
-### 4.2 第二阶段：Vision-to-Language Generative Learning
-
-冻结 Vision Encoder 和 LLM，仅训练 Q-Former 与 projection。Q-Former 输出被映射为 LLM 视觉前缀：
+冻结 Vision Encoder 和 LLM，只训练 Q-Former 与 projection。Q-Former 输出先映射到 LLM 的 embedding size：
 
 \[
 P=Q_{\mathrm{out}}W_{\mathrm{proj}}
 \in\mathbb{R}^{B\times N_q\times D_{\mathrm{llm}}}.
 \]
 
-若文本 prompt embedding 是 \(T\in\mathbb{R}^{B\times L\times D_{\mathrm{llm}}}\)，LLM 输入为：
+P 是连续的 soft visual prompt，与文本 prompt embedding 拼接后输入 LLM：
 
 \[
 X_{\mathrm{LLM}}=[P;T]
 \in\mathbb{R}^{B\times(N_q+L)\times D_{\mathrm{llm}}}.
 \]
 
-训练目标是答案的 next-token loss：
+训练目标是答案的 next-token prediction：
 
 \[
-\mathcal L_{\mathrm{LM}}=
--\sum_{r=1}^{R}\log P(a_r\mid a_{<r},P,prompt).
+\mathcal{L}_{\mathrm{LM}}
+=-\sum_{r=1}^{R}
+\log P(a_r\mid a_{<r},P,prompt).
 \]
-
-视觉 prompt 是连续向量，不是 tokenizer 产生的文字 token。
 
 ~~~mermaid
 flowchart TD
-  I["image"] --> V["frozen Vision Encoder"]
-  V --> Q["trainable Q-Former"]
-  Q --> P["trainable projection"]
-  P --> X["soft visual prompt"]
-  T["question text"] --> C["text embedding"]
-  X --> L["concat -> frozen LLM"]
-  C --> L
-  L --> A["next-token loss"]
-  A --> U["update Q-Former + projection"]
+  A["image"] --> B["frozen Vision Encoder"]
+  B --> C["Q-Former"]
+  C --> D["projection"]
+  D --> E["visual prompt"]
+  F["question text"] --> G["text prompt"]
+  E --> H["concat"]
+  G --> H
+  H --> I["frozen LLM"]
+  I --> J["next-token loss"]
+  J --> K["update Q-Former + projection"]
 ~~~
 
 ---
 
-## 5. 计算与 Tensor Shape
+## 三、BLIP 与 CLIP 对比
 
-### 5.1 一次前向计算
+| 维度 | CLIP | BLIP-1 | BLIP-2 |
+| ---- | ---- | ---- | ---- |
+| 核心结构 | Image/Text 双塔 | Encoder + Multimodal Encoder/Decoder | Vision Encoder + Q-Former + LLM |
+| 主要输出 | 相似度、embedding | 匹配、caption | caption、VQA、对话 |
+| 主要训练 | 对比学习 | ITC + ITM + LM | ITC/ITM/ITG + LM |
+| 是否能生成 | 不擅长直接生成 | 可以 | 可以，且借助 LLM |
+| 图文交互 | 编码后相似度 | Cross-Attention | Q-Former Cross-Attention |
+| 检索效率 | 高，可离线缓存向量 | 中等 | 生成成本较高 |
+| 核心优势 | 快速对齐和检索 | 统一理解与生成、CapFilt | 低成本连接大视觉模型与 LLM |
+
+记忆方式：
+
+- **CLIP**：图片和文字是否相似？
+- **BLIP-1**：图片和文字是否匹配？能否生成描述？
+- **BLIP-2**：如何把图片信息交给 LLM，让它回答问题？
+
+实际系统可以先用 CLIP 做大规模召回，再用 BLIP-2 对候选图片进行问答或解释。
+
+---
+
+## 四、计算示例
 
 假设：
 
-- B=2；
-- Vision Encoder 输出 Nv=257、Dv=1024；
-- query 数 Nq=32，Q-Former hidden size Dq=768；
-- LLM embedding size Dllm=4096；
-- 用户问题长度 L=16。
+- Vision Encoder 输出 257 个视觉 token，每个 1024 维；
+- Q-Former 使用 32 个 query，hidden size 为 768；
+- LLM embedding size 为 4096；
+- batch size 为 2，问题长度为 16。
+
+Tensor Shape 流程：
 
 ~~~text
-image:                  [2,3,H,W]
-vision tokens:          [2,257,1024]
-learnable queries:      [2,32,768]
-Q-Former output:        [2,32,768]
-projection:             [768,4096]
-visual prompt:          [2,32,4096]
-text prompt embedding:  [2,16,4096]
-LLM input:              [2,48,4096]
+vision tokens:         [2,257,1024]
+query tokens:          [2,32,768]
+Q-Former output:       [2,32,768]
+projection matrix:     [768,4096]
+visual prompt:         [2,32,4096]
+text prompt:           [2,16,4096]
+LLM input:             [2,48,4096]
 ~~~
 
-projection 的参数量约为：
+projection 参数量为：
 
 \[
 768\times4096+4096=3,149,824.
 \]
 
-这只是桥接层的一部分，远小于从头训练一个数十亿参数 LLM。
-
-### 5.2 Cross-Attention 计算
-
-若有 12 个 attention heads，attention score 的 shape 是：
+若有 12 个 attention heads，Q-Former 的 Cross-Attention score shape 为：
 
 \[
-[B,h,N_q,N_v]=[2,12,32,257].
+[B,h,N_q,N_v]=[2,12,32,257],
 \]
 
-元素数量：
+共有：
 
 \[
-2\times12\times32\times257=197,376.
+2\times12\times32\times257=197,376
 \]
 
-Q-Former 将 257 个视觉 token 压缩为 32 个视觉 prompt，后续 LLM 处理的上下文更短。
+个分数元素。
 
-### 5.3 生成训练例子
-
-图片是一只狗在草地上奔跑，prompt 是 “Describe the image.”，目标答案为：
+生成例子：图片是一只狗在草地上奔跑，目标答案为：
 
 ~~~text
 a dog is running on the grass
 ~~~
 
-teacher forcing 下，模型计算每个目标 token 的概率并相加负对数。若某个正确 token 概率为 0.8，则该位置损失为：
+若某个正确 token 的预测概率为 0.8，则该 token 的负对数损失为：
 
 \[
 -\log(0.8)\approx0.223.
 \]
 
-梯度只更新 Q-Former 和 projection，使 visual prompt 更容易被冻结 LLM 解释。
-
 ---
 
-## 6. BLIP-2 与 CLIP
+## 五、面试速记
 
-| 维度 | CLIP | BLIP-2 |
-| ---- | ---- | ---- |
-| 主要目标 | 图文对齐、检索、zero-shot 分类 | 图像条件语言理解与生成 |
-| 核心结构 | Image Encoder + Text Encoder 双塔 | Frozen Vision Encoder + Q-Former + Frozen LLM |
-| 图文交互 | 编码后算 embedding 相似度 | Q-Former Cross-Attention，再交给 LLM |
-| 输出 | 相似度或全局 embedding | caption、VQA answer、对话 |
-| 训练主目标 | 图文对比学习 | ITC、ITM、ITG，再接 LM |
-| 检索效率 | 高，向量可离线缓存 | 需要 LLM decode，成本较高 |
+**BLIP-1 的核心是什么？**
 
-一句话：**CLIP 擅长回答“图片和哪段文字最像”，BLIP-2 擅长回答“看着图片，把问题回答出来”。**
+统一图文理解与生成，联合使用 ITC、ITM、LM，并通过 CapFilt 清洗网页图文数据。
 
-CLIP 适合百万级图文检索，因为两侧 embedding 可以预计算；BLIP-2 需要逐 token 生成，适合 caption、VQA 和视觉对话。两者互补，实际系统可用 CLIP 召回候选，再用 BLIP-2 生成解释。
+**BLIP-2 的核心是什么？**
 
-~~~mermaid
-flowchart LR
-  I1["image"] --> C1["CLIP Image Encoder"]
-  T1["text"] --> C2["CLIP Text Encoder"]
-  C1 --> CS["cosine similarity"]
-  C2 --> CS
-  I2["image"] --> V["BLIP-2 Vision Encoder"]
-  V --> Q["Q-Former"]
-  Q --> L["LLM"]
-  T2["question"] --> L
-  L --> A["generated answer"]
-~~~
+冻结 Vision Encoder 和 LLM，只训练 Q-Former 与 projection，用少量 query token 把视觉信息转成 LLM 能理解的 soft prompt。
 
----
+**Q-Former 和普通 projector 的区别？**
 
-## 7. 推理与应用
+Projector 只负责改维度；Q-Former 通过 learnable query 和 Cross-Attention 主动选择视觉信息。
 
-- 图像描述：视觉 prompt 加入 “Describe this image.”，LLM 生成 caption。
-- 视觉问答：图片与问题一起输入，LLM 生成开放式答案。
-- 多轮图像对话：视觉 prompt 与历史对话共同作为上下文。
-- 检索增强生成：先用 CLIP 快速召回，再用 BLIP-2 解释或问答。
+**为什么 CLIP 检索更快？**
 
----
+CLIP 两侧可以独立编码并缓存 embedding，查询时只需计算相似度；BLIP-2 需要 LLM 逐 token 生成。
 
-## 8. 局限与面试
+**BLIP-2 的主要局限？**
 
-### 局限
+Q-Former 可能丢失细节，LLM 可能产生视觉幻觉，OCR、计数和复杂空间关系仍不稳定。
 
-- Q-Former 是信息瓶颈，过少 query 可能漏掉小物体和细节；
-- LLM 可能产生幻觉，语言流畅不等于图像证据充分；
-- OCR、计数、空间关系能力受 Vision Encoder、数据和分辨率限制；
-- 逐 token decode 不适合替代 CLIP 的大规模实时检索；
-- 冻结大模型省成本，也限制端到端联合适配。
-
-### 面试常问
-
-**1. BLIP-2 为什么冻结 Vision Encoder 和 LLM？**
-
-复用两个大模型已有能力，减少训练参数、显存和数据需求。Q-Former 专门学习两种表征之间的接口。
-
-**2. Q-Former 和普通 projector 有什么区别？**
-
-projector 只改维度；Q-Former 用 learnable query 和 Cross-Attention 主动选择图像信息，再投影给 LLM。
-
-**3. 为什么不把全部视觉 token 直接喂给 LLM？**
-
-视觉 token 多会占用 LLM 上下文并增加每层 Attention 成本。Q-Former 用固定 Nq 个 token 压缩视觉信息。
-
-**4. BLIP-2 和 CLIP 哪个适合图文检索？**
-
-大规模检索优先 CLIP，因为 embedding 可离线缓存并快速做相似度搜索。BLIP-2 更适合需要自然语言输出的 VQA、caption 和视觉对话。
-
-**5. ITC、ITM、ITG 为什么都需要？**
-
-ITC 学全局对齐，ITM 学细粒度匹配与 hard negatives，ITG 让 query token 对语言生成有用，三者互补。
-
----
-
-## 9. Cheat Sheet
+## Cheat Sheet
 
 ~~~text
-image -> frozen Vision Encoder -> visual tokens [B,Nv,Dv]
-learnable queries [B,Nq,Dq] + visual tokens
-  -> trainable Q-Former -> selected visual tokens [B,Nq,Dq]
-  -> projection -> soft visual prompt [B,Nq,Dllm]
-  -> prepend to text prompt -> frozen LLM -> generated answer
+BLIP-1:
+image/text -> encoders
+          -> ITC: global alignment
+          -> ITM: fine-grained matching
+          -> LM: caption generation
+          -> CapFilt: clean noisy web data
 
-Stage 1: frozen Vision Encoder + train Q-Former
-         ITC + ITM + ITG
-Stage 2: frozen Vision Encoder + frozen LLM
-         train Q-Former + projection with LM loss
+BLIP-2:
+image -> frozen Vision Encoder
+      -> Q-Former with learnable queries
+      -> projection -> soft visual prompt
+      -> frozen LLM -> answer / caption
 ~~~
-
-- BLIP-2 的关键是 Q-Former 桥接冻结模型。
-- Query token 是可学习的信息查询器，不是文字 token。
-- CLIP 做相似度，BLIP-2 做生成；前者快，后者表达能力更强。
-- Nq 是视觉细节与 LLM 上下文成本的关键旋钮。
-- 生成结果要警惕视觉幻觉。
 
 ## 参考资料
 
-1. Li, J. et al. *BLIP-2: Bootstrapping Language-Image Pre-training with Frozen Image Encoders and Large Language Models*. ICML 2023. [arXiv:2301.12597](https://arxiv.org/abs/2301.12597).
-2. Li, J. et al. *BLIP: Bootstrapping Language-Image Pre-training for Unified Vision-Language Understanding and Generation*. ICML 2022. [arXiv:2201.12086](https://arxiv.org/abs/2201.12086).
+1. Li, J. et al. *BLIP: Bootstrapping Language-Image Pre-training for Unified Vision-Language Understanding and Generation*. ICML 2022. [arXiv:2201.12086](https://arxiv.org/abs/2201.12086).
+2. Li, J. et al. *BLIP-2: Bootstrapping Language-Image Pre-training with Frozen Image Encoders and Large Language Models*. ICML 2023. [arXiv:2301.12597](https://arxiv.org/abs/2301.12597).
 3. Radford, A. et al. *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021. [arXiv:2103.00020](https://arxiv.org/abs/2103.00020).

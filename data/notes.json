@@ -125,10 +125,10 @@
     {
       "key": "vLLM笔记",
       "title": "vLLM笔记",
-      "category": "llm",
-      "categoryLabel": "LLM",
+      "category": "infra",
+      "categoryLabel": "Infra",
       "type": "Note",
-      "path": "./notes/llm/vLLM.md",
+      "path": "./notes/infra/vLLM.md",
       "excerpt": "从 PagedAttention、连续批处理到服务部署，快速理解 vLLM 如何提升大模型推理效率。",
       "tags": [
         "LLM",
@@ -256,6 +256,116 @@
         "ViT",
         "视觉Transformer"
       ]
+    },
+    {
+      "key": "强化学习总览",
+      "title": "强化学习总览",
+      "category": "rl",
+      "categoryLabel": "RL",
+      "type": "Note",
+      "path": "./notes/rl/README.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "从策略梯度到 LLM 后训练：DPO、PPO、GRPO、GSPO、DAPO 的算法地图与学习路线。",
+      "tags": ["RL", "RLHF", "LLM后训练"]
+    },
+    {
+      "key": "PPO笔记",
+      "title": "PPO笔记",
+      "category": "rl",
+      "categoryLabel": "RL",
+      "type": "Note",
+      "path": "./notes/rl/PPO.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "从 importance ratio、clipping 到 Critic，理解 PPO 如何稳定进行在线策略优化。",
+      "tags": ["RL", "PPO", "RLHF"]
+    },
+    {
+      "key": "DPO笔记",
+      "title": "DPO笔记",
+      "category": "rl",
+      "categoryLabel": "RL",
+      "type": "Note",
+      "path": "./notes/rl/DPO.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "直接利用 chosen/rejected 偏好对训练策略，无需显式 Reward Model 或在线 rollout。",
+      "tags": ["RL", "DPO", "偏好优化"]
+    },
+    {
+      "key": "GRPO笔记",
+      "title": "GRPO笔记",
+      "category": "rl",
+      "categoryLabel": "RL",
+      "type": "Note",
+      "path": "./notes/rl/GRPO.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "用同一 prompt 的组内相对奖励构造 Advantage，省去 Critic 的 LLM 在线策略优化方法。",
+      "tags": ["RL", "GRPO", "RLVR"]
+    },
+    {
+      "key": "GSPO笔记",
+      "title": "GSPO笔记",
+      "category": "rl",
+      "categoryLabel": "RL",
+      "type": "Note",
+      "path": "./notes/rl/GSPO.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "用 sequence-level importance ratio 替代 token-level ratio，改善长序列在线优化稳定性。",
+      "tags": ["RL", "GSPO", "RLVR"]
+    },
+    {
+      "key": "DAPO笔记",
+      "title": "DAPO笔记",
+      "category": "rl",
+      "categoryLabel": "RL",
+      "type": "Note",
+      "path": "./notes/rl/DAPO.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "通过 Dynamic Sampling、解耦 clipping 和长度控制，提高 LLM RLVR 的有效样本利用率。",
+      "tags": ["RL", "DAPO", "RLVR"]
+    },
+    {
+      "key": "verl笔记",
+      "title": "verl笔记",
+      "category": "infra",
+      "categoryLabel": "Infra",
+      "type": "Note",
+      "path": "./notes/infra/verl.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "面向 LLM 强化学习后训练的工程框架，串联 rollout、奖励计算、Advantage 和策略更新。",
+      "tags": ["Infra", "verl", "RL训练"]
+    },
+    {
+      "key": "DeepSpeed笔记",
+      "title": "DeepSpeed笔记",
+      "category": "infra",
+      "categoryLabel": "Infra",
+      "type": "Note",
+      "path": "./notes/infra/DeepSpeed.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "从 ZeRO 分片到并行和 Offload，理解 DeepSpeed 如何降低大模型训练显存。",
+      "tags": ["Infra", "DeepSpeed", "ZeRO"]
+    },
+    {
+      "key": "KV Cache（推理系统）笔记",
+      "title": "KV Cache（推理系统）笔记",
+      "category": "infra",
+      "categoryLabel": "Infra",
+      "type": "Note",
+      "path": "./notes/infra/KVCache.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "理解自回归生成中的 KV Cache、显存估算，以及它对 Prefill 和 Decode 的影响。",
+      "tags": ["Infra", "KV Cache", "推理优化"]
+    },
+    {
+      "key": "PagedAttention笔记",
+      "title": "PagedAttention笔记",
+      "category": "infra",
+      "categoryLabel": "Infra",
+      "type": "Note",
+      "path": "./notes/infra/PagedAttention.md",
+      "cover": "./assets/images/project-dashboard.svg",
+      "excerpt": "借鉴操作系统分页管理 KV Cache，理解 vLLM 如何减少碎片并支持高并发服务。",
+      "tags": ["Infra", "PagedAttention", "vLLM"]
     },
     {
       "key": "反向传播笔记",
