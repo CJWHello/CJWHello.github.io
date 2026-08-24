@@ -39,16 +39,16 @@
         })
         .then((markdown) => {
           headings.length = 0;
+          md.mermaidSources.length = 0;
           const prepared = preserveMath(markdown);
           const rendered = md.render(prepared.text);
           output.innerHTML = wrapTables(prepared.restore(rendered));
           renderToc(headings);
           bindTocSpy();
+          renderMermaid(output, md.mermaidSources);
           document.title = `${note.title || fileNameFromPath(note.path)} | 恍如昨日`;
 
-          if (window.MathJax?.typesetPromise) {
-            window.MathJax.typesetPromise([output]).catch(() => {});
-          }
+          renderMath(output);
         });
     })
     .catch(() => {
@@ -66,6 +66,7 @@
     }
 
     const slugCount = new Map();
+    const mermaidSources = [];
     const instance = window.markdownit({
       html: true,
       breaks: true,
@@ -76,6 +77,18 @@
     if (typeof window.markdownitTaskLists === "function") {
       instance.use(window.markdownitTaskLists, { enabled: true, label: true, labelAfter: true });
     }
+
+    const defaultFence = instance.renderer.rules.fence
+      || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+    instance.renderer.rules.fence = (tokens, idx, options, env, self) => {
+      const token = tokens[idx];
+      const language = token.info.trim().split(/\s+/)[0].toLowerCase();
+      if (language !== "mermaid") return defaultFence(tokens, idx, options, env, self);
+
+      const sourceIndex = mermaidSources.push(token.content) - 1;
+      return `<div class="mermaid-placeholder" data-mermaid-index="${sourceIndex}" role="img" aria-label="Mermaid 图表加载中">图表正在加载...</div>`;
+    };
+    instance.mermaidSources = mermaidSources;
 
     const defaultHeadingOpen = instance.renderer.rules.heading_open
       || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
@@ -111,6 +124,58 @@
     };
 
     return instance;
+  }
+
+  async function renderMermaid(root, sources) {
+    const placeholders = [...root.querySelectorAll("[data-mermaid-index]")];
+    if (!placeholders.length) return;
+
+    if (!window.mermaid?.run) {
+      placeholders.forEach((node) => {
+        node.className = "mermaid-error";
+        node.textContent = "图表暂时无法渲染，请检查 Mermaid 资源是否加载成功。";
+      });
+      return;
+    }
+
+    placeholders.forEach((node) => {
+      node.className = "mermaid";
+      node.textContent = sources[Number(node.dataset.mermaidIndex)] || "";
+    });
+    window.mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: document.documentElement.getAttribute("data-theme") === "light" ? "default" : "dark"
+    });
+
+    try {
+      await window.mermaid.run({ nodes: placeholders });
+    } catch (error) {
+      placeholders.forEach((node) => {
+        node.className = "mermaid-error";
+        node.textContent = "图表渲染失败，请检查 Mermaid 语法。";
+      });
+      console.error("Mermaid render failed", error);
+    }
+  }
+
+  function renderMath(root) {
+    if (window.MathJax?.typesetPromise) {
+      window.MathJax.typesetPromise([root]).catch((error) => {
+        console.error("MathJax render failed", error);
+      });
+      return;
+    }
+
+    // MathJax is loaded with defer in the document head. The reader script
+    // can run first, so retry once after deferred scripts have completed.
+    window.addEventListener("load", () => {
+      if (window.MathJax?.typesetPromise) {
+        window.MathJax.typesetPromise([root]).catch((error) => {
+          console.error("MathJax render failed", error);
+        });
+      }
+    }, { once: true });
   }
 
   function createSlug(text, slugCount) {

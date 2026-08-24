@@ -3625,6 +3625,27 @@ h3 {
   padding: 0.15rem 0;
 }
 
+.markdown-reader .mermaid,
+.markdown-reader .mermaid-placeholder,
+.markdown-reader .mermaid-error {
+  margin: 1.25rem 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.markdown-reader .mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-reader .mermaid-placeholder,
+.markdown-reader .mermaid-error {
+  padding: 1rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  color: var(--muted);
+}
+
 .markdown-reader mjx-container[jax="SVG"] {
   margin: 0.2rem 0;
 }
