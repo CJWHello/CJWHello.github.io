@@ -258,6 +258,28 @@
       ]
     },
     {
+      "key": "VLM总览",
+      "title": "VLM总览：VAE、ViT、DDPM、DiT、CLIP",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/VLM总览.md",
+      "cover": "./assets/images/project-vision.svg",
+      "excerpt": "用思维导图串起 VAE、ViT、DDPM、DiT、CLIP 的生成、视觉表示与图文对齐关系。",
+      "tags": ["VLM", "总览", "Diffusion", "CLIP"]
+    },
+    {
+      "key": "文生图笔记",
+      "title": "文生图（T2I）笔记",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/T2I.md",
+      "cover": "./assets/images/project-diffusion.svg",
+      "excerpt": "从 Latent Diffusion、文本条件与 CFG 出发，分训练和推理两部分理解文生图系统。",
+      "tags": ["VLM", "T2I", "Diffusion", "CFG"]
+    },
+    {
       "key": "强化学习总览",
       "title": "强化学习总览",
       "category": "rl",
