@@ -280,6 +280,17 @@
       "tags": ["VLM", "T2I", "Diffusion", "CFG"]
     },
     {
+      "key": "VLM学习路线",
+      "title": "VLM Learning Roadmap",
+      "category": "vlm",
+      "categoryLabel": "VLM",
+      "type": "Note",
+      "path": "./notes/vlm/VLM-Roadmap.md",
+      "cover": "./assets/images/project-vision.svg",
+      "excerpt": "从 Transformer、ViT、CLIP 到 Multimodal LLM、Diffusion 与 Agent 的关键词学习路线。",
+      "tags": ["VLM", "Roadmap", "学习路线"]
+    },
+    {
       "key": "强化学习总览",
       "title": "强化学习总览",
       "category": "rl",

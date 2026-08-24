@@ -2,48 +2,37 @@
 
 > 五者并非同一类模型：VAE 负责压缩与解码，ViT 是视觉骨干，DDPM 定义扩散过程，DiT 是 Transformer 去噪器，CLIP 负责图文语义对齐。
 
-## 思维导图
+## 关联总览图
+
+> 当前站点的 Mermaid 渲染器未必支持思维导图语法，这里使用兼容性更好的 flowchart 表达相同的知识结构。
 
 ~~~mermaid
-mindmap
-  root((视觉与多模态模型))
-    图像表示
-      VAE
-        image 到 latent
-        latent 到 image
-        降低生成空间成本
-      ViT
-        image 切 patch token
-        Transformer 提取视觉特征
-        通用视觉骨干
-    图像生成
-      DDPM
-        前向逐步加噪
-        反向逐步去噪
-        定义训练与采样过程
-      DiT
-        DDPM 的 denoiser backbone
-        latent 切 patch
-        Transformer 预测噪声
-        AdaLN-Zero 注入条件
-    图文对齐
-      CLIP
-        Image Encoder
-        Text Encoder
-        共享 embedding space
-        对比学习
-        检索与 zero-shot 分类
-    典型组合
-      Latent Diffusion
-        VAE 加速扩散
-        DDPM 在 latent 运行
-      DiT 生成
-        VAE latent
-        DDPM 过程
-        DiT 去噪
-      多模态理解
-        ViT 提取图像 token
-        CLIP 对齐文本语义
+flowchart TD
+  ROOT[视觉与多模态模型]
+  ROOT --> REP[图像表示]
+  ROOT --> GEN[图像生成]
+  ROOT --> ALIGN[图文对齐]
+  ROOT --> COMBO[典型组合]
+
+  REP --> VAE[VAE<br/>image ↔ latent<br/>压缩与解码]
+  REP --> VIT[ViT<br/>image → patch tokens<br/>视觉骨干]
+
+  GEN --> DDPM[DDPM<br/>前向加噪 / 反向去噪<br/>定义训练与采样过程]
+  GEN --> DIT[DiT<br/>Transformer denoiser<br/>预测噪声]
+
+  ALIGN --> CLIP[CLIP<br/>Image Encoder + Text Encoder<br/>共享语义空间]
+
+  COMBO --> LD[Latent Diffusion<br/>VAE + DDPM + denoiser]
+  COMBO --> DG[DiT Generation<br/>VAE latent + DDPM + DiT]
+  COMBO --> MU[多模态理解<br/>ViT features + CLIP alignment]
+
+  VAE --> LD
+  DDPM --> LD
+  VAE --> DG
+  DDPM --> DG
+  DIT --> DG
+  VIT --> MU
+  CLIP --> MU
 ~~~
 
 ## 1. 五者分别负责什么
@@ -221,4 +210,3 @@ VAE 管空间，DDPM 管过程，DiT 管去噪，ViT 管视觉 token，CLIP 管�
 - DiT：DiT.md
 - ViT：ViT.md
 - CLIP：CLIP.md
-
