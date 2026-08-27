@@ -205,8 +205,8 @@ VAE 管空间，DDPM 管过程，DiT 管去噪，ViT 管视觉 token，CLIP 管�
 
 ## 相关笔记
 
-- VAE：VAE.md
-- DDPM：DDPM.md
-- DiT：DiT.md
+- VAE：[VAE.md](../generative/VAE.md)
+- DDPM：[DDPM.md](../generative/DDPM.md)
+- DiT：[DiT.md](../generative/DiT.md)
 - ViT：ViT.md
 - CLIP：CLIP.md

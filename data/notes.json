@@ -169,14 +169,14 @@
     {
       "key": "DiT笔记",
       "title": "DiT笔记",
-      "category": "vlm",
-      "categoryLabel": "VLM",
+      "category": "generative",
+      "categoryLabel": "Generative",
       "type": "Note",
-      "path": "./notes/vlm/DiT.md",
+      "path": "./notes/generative/DiT.md",
       "cover": "./assets/images/project-diffusion.svg",
       "excerpt": "用 Transformer 替换 U-Net 的扩散模型骨干，Sora / SD3 的底层架构。",
       "tags": [
-        "VLM",
+        "Generative",
         "DiT",
         "Diffusion"
       ]
@@ -184,14 +184,14 @@
     {
       "key": "DDPM笔记",
       "title": "DDPM笔记",
-      "category": "vlm",
-      "categoryLabel": "VLM",
+      "category": "generative",
+      "categoryLabel": "Generative",
       "type": "Note",
-      "path": "./notes/vlm/DDPM.md",
+      "path": "./notes/generative/DDPM.md",
       "cover": "./assets/images/project-diffusion.svg",
       "excerpt": "从前向加噪到反向去噪，理解扩散模型最基础的训练与采样公式。",
       "tags": [
-        "VLM",
+        "Generative",
         "DDPM",
         "Diffusion"
       ]
@@ -199,14 +199,14 @@
     {
       "key": "VAE笔记",
       "title": "VAE笔记",
-      "category": "vlm",
-      "categoryLabel": "VLM",
+      "category": "generative",
+      "categoryLabel": "Generative",
       "type": "Note",
-      "path": "./notes/vlm/VAE.md",
+      "path": "./notes/generative/VAE.md",
       "cover": "./assets/images/project-vision.svg",
       "excerpt": "从编码器、重参数化到 KL 正则，理解 Latent Diffusion 的图像压缩底座。",
       "tags": [
-        "VLM",
+        "Generative",
         "VAE",
         "Latent Diffusion"
       ]
@@ -214,8 +214,8 @@
     {
       "key": "CLIP笔记",
       "title": "CLIP笔记",
-      "category": "vlm",
-      "categoryLabel": "VLM",
+      "category": "generative",
+      "categoryLabel": "Generative",
       "type": "Note",
       "path": "./notes/vlm/CLIP.md",
       "cover": "./assets/images/project-vision.svg",
@@ -271,13 +271,13 @@
     {
       "key": "文生图笔记",
       "title": "文生图（T2I）笔记",
-      "category": "vlm",
-      "categoryLabel": "VLM",
+      "category": "generative",
+      "categoryLabel": "Generative",
       "type": "Note",
-      "path": "./notes/vlm/T2I.md",
+      "path": "./notes/generative/T2I.md",
       "cover": "./assets/images/project-diffusion.svg",
       "excerpt": "从 Latent Diffusion、文本条件与 CFG 出发，分训练和推理两部分理解文生图系统。",
-      "tags": ["VLM", "T2I", "Diffusion", "CFG"]
+      "tags": ["Generative", "T2I", "Diffusion", "CFG"]
     },
     {
       "key": "VLM学习路线",

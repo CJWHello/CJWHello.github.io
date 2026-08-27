@@ -1,18 +1,10 @@
-# GRPO：让大模型从“做题得分”中学会变好
+# GRPO：
 
-> 适合第一次学习 GRPO 的读者。先记住一句话：**同一道题，让模型写出多份答案；答案打分后，鼓励高分答案，减少低分答案。**
+> GRPO，也就是 Group Relative Policy Optimization，核心思路是：针对同一个问题，让模型一次生成一组答案，然后通过奖励模型或者规则给这些答案打分，再用**组内相对奖励**来判断哪些答案更好，从而计算优势值。
 
-## 1. GRPO 到底在做什么？
 
-假设我们教一个学生做题：
 
-1. 给他一道题。
-2. 让他写出几份答案。
-3. 用标准答案或程序给每份答案打分。
-4. 告诉他：“高于这组平均分的答案，今后多写；低于平均分的答案，少写。”
-5. 重复很多次。
-
-GRPO（Group Relative Policy Optimization）做的就是这件事。这里的“学生”是当前策略模型（policy model），答案是模型生成的 response，打分来自 reward model 或 verifier。
+## GRPO 流程
 
 ```mermaid
 flowchart LR
@@ -23,27 +15,27 @@ flowchart LR
   U --> P
 ```
 
-## 2. 先分清三个模型
+### **Prompt 输入模块**
 
-| 名字 | 做什么 | 是否更新权重 |
-|---|---|---|
-| Policy / Actor | 生成答案，并且被训练得越来越好 | 更新 |
-| Reference model | 作为“原来的自己”，防止模型跑偏太远 | 不更新 |
-| Reward model / Verifier | 给答案打分 | 通常不更新 |
+ 给模型一个问题 q。
 
-### Reference model 是怎么和新模型结合的？
+### **Group Sampling 模块**
 
-它**不是和 policy 拼接起来一起生成答案**，也不是把两个模型的权重相加。正确过程是：
+ 当前策略模型针对同一个 q 生成 G 个回答：$y_1,y_2,…,y_G$
 
-1. policy 生成答案；
-2. policy 和 reference model 分别计算这份答案的 log probability；
-3. 比较两者的差距；
-4. 把差距变成 KL 惩罚，放进奖励或损失；
-5. 只更新 policy，reference 保持不变。
+### **Reward 计算模块**
 
-可以把 reference model 想成一根“安全绳”：policy 可以学习新技巧，但不能一下子变成完全陌生的模型。
+ 用 Reward Model  给每个回答打分：$r_1,r_2,…,r_G$
 
-## 3. 为什么同一道题要生成多份答案？
+### **Advantage 计算模块**
+
+ 在 group 内进行相对比较，通常做标准化：
+$$
+A_i=\frac{r_i−mean(r)}{std(r)}\\
+mean=\frac{1}{N}\sum_{i=1}^Nr_i\\
+std标准差= \sqrt{\frac{1}{N}\sum_{i=1}^N(r_i-\bar r)^2}
+$$
+所以**高于组平均水平的回答，Advantage 为正；低于平均水平的为负**。
 
 GRPO 不使用 PPO 中单独的 Value Model 来估计“这道题本来应该得多少分”。它直接拿**同组答案的平均分**当作临时参照。
 
@@ -75,6 +67,24 @@ $$
 - $\varepsilon$：防止除以 0 的很小数字。
 
 如果只看正负，A、C 的 $A_i>0$，B、D 的 $A_i<0$。这就是“相对好坏”，所以叫 **Group Relative**。
+
+### **Policy Optimization 模块**
+
+ 用这个 Advantage 更新策略模型，同时通常加入 **KL 惩罚**，限制新模型不要偏离 reference model 太远。
+
+#### KL约束
+
+Policy 对 response 计算 log probability，Reference Model 对同一个 response 计算 log probability，计算 **KL penalty**，结合 Advantage 计算 GRPO/PPO-style loss，**只更新 Policy，Reference 冻结**
+
+## 三个模型
+
+| 名字 | 做什么 | 是否更新权重 |
+|---|---|---|
+| Policy model | 生成答案，并且被训练得越来越好 | 更新 |
+| Reference model | 作为“原来的自己”，防止模型跑偏太远 | 不更新 |
+| Reward model | 给答案打分 | 通常不更新 |
+
+
 
 ### 一个更直观的数字例子
 
