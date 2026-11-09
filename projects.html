@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="./css/style.css" />
   <link rel="stylesheet" href="./css/animation.css" />
   <link rel="stylesheet" href="./css/responsive.css" />
+  <link rel="stylesheet" href="./css/notes-shelf.css" />
 </head>
 <body>
   <div class="page-loader" aria-hidden="true"><div class="loader-orbit"></div><p>Loading notes</p></div>
@@ -28,32 +29,26 @@
     <button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme" data-theme-toggle><i class="fa-solid fa-moon"></i></button><button class="icon-button menu-toggle" type="button" aria-label="Open navigation" data-menu-toggle><i class="fa-solid fa-bars"></i></button>
   </header>
 
-  <main class="page-transition inner-page">
-    <section class="section-shell page-hero">
-      <div class="filter-bar reveal" role="list" aria-label="Note filters">
-        <button class="filter-button active" type="button" data-filter="all">Loading</button>
+  <main class="page-transition inner-page bookstore-page">
+    <section class="section-shell bookstore-intro" aria-labelledby="bookstore-title">
+      <div class="bookstore-sign"><span class="bookstore-sign-dot"></span> THE NOTE BOOKSHOP <span class="bookstore-sign-line"></span> EST. 2024</div>
+      <div class="bookstore-intro-row">
+        <div>
+          <p class="bookstore-kicker">翻开一页，走进一个新问题</p>
+          <h1 id="bookstore-title">欢迎来到我的<span>笔记书店</span></h1>
+          <p class="bookstore-lead">这里的每一本“书”，都是一段学习留下的痕迹。从大模型到视觉、生成与强化学习，挑一本感兴趣的，慢慢逛。</p>
+        </div>
+        <div class="bookstore-stamp" aria-label="开放阅读"><span>OPEN</span><small>随时可读</small></div>
+      </div>
+      <div class="bookstore-toolbar">
+        <div class="bookstore-filters" aria-label="按主题浏览笔记" data-shelf-filters><span class="bookstore-loading">正在整理书架…</span></div>
+        <label class="bookstore-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" placeholder="找一本笔记…" aria-label="搜索笔记" data-shelf-search autocomplete="off" /></label>
       </div>
     </section>
 
-    <section class="section-shell">
-      <div class="project-grid project-grid-wide notes-compact-grid">
-        <article class="project-card note-book-card reveal is-visible">
-          <span class="note-corner note-corner-top-left" aria-hidden="true"></span>
-          <span class="note-corner note-corner-top-right" aria-hidden="true"></span>
-          <span class="note-corner note-corner-bottom-left" aria-hidden="true"></span>
-          <span class="note-corner note-corner-bottom-right" aria-hidden="true"></span>
-          <span class="note-volume-badge" aria-hidden="true">Vol. 00</span>
-          <div class="project-content">
-            <div class="project-meta"><span>Notes</span></div>
-            <div class="note-cover-crest" aria-hidden="true">
-              <span class="note-cover-crest-ring"></span>
-              <span class="note-cover-crest-core">NT</span>
-            </div>
-            <h2 class="note-cover-title"><span class="note-cover-zh">正在加载笔记卡片</span></h2>
-          </div>
-        </article>
-      </div>
-      <nav class="notes-pagination" aria-label="Notes pagination" data-notes-pagination></nav>
+    <section class="section-shell bookstore-collection" aria-label="笔记书架">
+      <div class="bookstore-collection-heading"><span>THE COLLECTION</span><span data-shelf-count aria-live="polite">整理中</span></div>
+      <div class="bookstore-shelves" data-shelves aria-live="polite"><p class="bookstore-loading">正在打开书店…</p></div>
     </section>
   </main>
 
