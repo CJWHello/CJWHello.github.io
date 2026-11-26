@@ -13,46 +13,49 @@
   <link rel="icon" href="./assets/icons/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=MedievalSharp&family=Poppins:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Poppins:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/style.css" />
   <link rel="stylesheet" href="./css/animation.css" />
   <link rel="stylesheet" href="./css/responsive.css" />
   <link rel="stylesheet" href="./css/notes-shelf.css" />
+  <link rel="stylesheet" href="./css/notes-art.css" />
 </head>
-<body>
+<body class="notes-index">
   <div class="page-loader" aria-hidden="true"><div class="loader-orbit"></div><p>Loading notes</p></div>
   <canvas id="particle-canvas" aria-hidden="true"></canvas><div class="aurora-field" aria-hidden="true"></div><div class="cursor-glow" aria-hidden="true"></div><div class="scroll-progress" aria-hidden="true"></div>
   <header class="site-header is-expanded" data-page-shell>
     <a class="brand" href="./index.html"><img class="brand-avatar" src="./assets/my.jpg" alt="恍如昨日头像" loading="eager" /><span class="brand-text" data-profile="name">恍如昨日</span></a>
-    <nav class="site-nav" aria-label="Primary navigation"><a href="./about.html">About</a><a href="./projects.html" class="active">Notes</a><a href="./works.html">Travel</a><a href="./blog.html">Musings</a><a href="./anime.html">Isekai</a><a href="./contact.html">Contact</a></nav>
-    <button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme" data-theme-toggle><i class="fa-solid fa-moon"></i></button><button class="icon-button menu-toggle" type="button" aria-label="Open navigation" data-menu-toggle><i class="fa-solid fa-bars"></i></button>
+    <nav class="site-nav" aria-label="Primary navigation"><a href="./about.html">About</a><a href="./projects.html" class="active" aria-current="page">Notes</a><a href="./works.html">Travel</a><a href="./blog.html">Musings</a><a href="./anime.html">Isekai</a><a href="./contact.html">Contact</a></nav>
+    <button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme" data-theme-toggle><span class="notes-theme-symbol" aria-hidden="true"></span></button>
+    <button class="icon-button menu-toggle" type="button" aria-label="Collapse navigation" data-menu-toggle><span class="notes-collapse-symbol" aria-hidden="true"></span></button>
   </header>
 
   <main class="page-transition inner-page bookstore-page">
     <section class="section-shell bookstore-intro" aria-labelledby="bookstore-title">
-      <div class="bookstore-sign"><span class="bookstore-sign-dot"></span> THE NOTE BOOKSHOP <span class="bookstore-sign-line"></span> EST. 2024</div>
-      <div class="bookstore-intro-row">
-        <div>
-          <p class="bookstore-kicker">翻开一页，走进一个新问题</p>
-          <h1 id="bookstore-title">欢迎来到我的<span>笔记书店</span></h1>
-          <p class="bookstore-lead">这里的每一本“书”，都是一段学习留下的痕迹。从大模型到视觉、生成与强化学习，挑一本感兴趣的，慢慢逛。</p>
-        </div>
-        <div class="bookstore-stamp" aria-label="开放阅读"><span>OPEN</span><small>随时可读</small></div>
+      <div class="bookstore-copy">
+        <p class="eyebrow" lang="en">The Note Bookshop</p>
+        <h1 id="bookstore-title">笔记书店</h1>
+        <p class="bookstore-lead">从大模型到视觉、生成与强化学习，挑一本感兴趣的，慢慢逛。</p>
       </div>
-      <div class="bookstore-toolbar">
-        <div class="bookstore-filters" aria-label="按主题浏览笔记" data-shelf-filters><span class="bookstore-loading">正在整理书架…</span></div>
-        <label class="bookstore-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" placeholder="找一本笔记…" aria-label="搜索笔记" data-shelf-search autocomplete="off" /></label>
+      <div class="notes-stack" aria-hidden="true">
+        <span class="notes-volume"><i class="notes-volume-cover"></i></span>
+        <span class="notes-volume"><i class="notes-volume-cover"></i></span>
+        <span class="notes-volume"><i class="notes-volume-cover"></i></span>
       </div>
     </section>
 
     <section class="section-shell bookstore-collection" aria-label="笔记书架">
-      <div class="bookstore-collection-heading"><span>THE COLLECTION</span><span data-shelf-count aria-live="polite">整理中</span></div>
-      <div class="bookstore-shelves" data-shelves aria-live="polite"><p class="bookstore-loading">正在打开书店…</p></div>
+      <aside class="bookstore-toolbar" aria-labelledby="shelf-index">
+        <h2 id="shelf-index">书架索引</h2>
+        <label class="bookstore-search"><input type="search" placeholder="搜索笔记或标签" aria-label="搜索笔记或标签" data-shelf-search autocomplete="off" /></label>
+        <div class="bookstore-filters" role="group" aria-label="按主题浏览笔记" data-shelf-filters><span>正在整理书架…</span></div>
+        <p class="bookstore-count" data-shelf-count role="status">整理中</p>
+      </aside>
+      <div class="bookstore-shelves" data-shelves><p class="bookstore-empty">正在打开书店…</p></div>
     </section>
   </main>
 
-<footer class="site-footer"><div class="footer-grid"><div><a class="brand" href="./index.html"><img class="brand-avatar" src="./assets/my.jpg" alt="恍如昨日头像" loading="eager" /><span class="brand-text" data-profile="name">恍如昨日</span></a><p data-profile="tagline">多模态大模型学习记录、项目复盘与算法笔记分享。</p></div></div><div class="footer-bottom"><p>Copyright <span data-current-year></span> <span data-profile="name">恍如昨日</span>. All rights reserved.</p><button class="back-to-top" type="button" data-back-to-top aria-label="Back to top"><i class="fa-solid fa-arrow-up"></i></button></div></footer>
+<footer class="site-footer"><div class="footer-grid"><div><a class="brand" href="./index.html"><img class="brand-avatar" src="./assets/my.jpg" alt="恍如昨日头像" loading="eager" /><span class="brand-text" data-profile="name">恍如昨日</span></a><p data-profile="tagline">多模态大模型学习记录、项目复盘与算法笔记分享。</p></div></div><div class="footer-bottom"><p>Copyright <span data-current-year></span> <span data-profile="name">恍如昨日</span>. All rights reserved.</p><button class="back-to-top" type="button" data-back-to-top aria-label="Back to top"><span aria-hidden="true">↑</span></button></div></footer>
   <script src="./js/particles.js"></script><script src="./js/animation.js"></script><script src="./js/site-data.js"></script><script src="./js/main.js"></script><script src="./js/notes-index.js"></script>
 </body>
 </html>
