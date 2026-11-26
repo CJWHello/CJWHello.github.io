@@ -19,6 +19,111 @@
   const order = Object.keys(collections);
   let notes = [];
   let activeCategory = "all";
+  let preview = null;
+
+  function previewBook(item) {
+    if (preview !== item) {
+      preview?.removeAttribute("data-preview");
+      preview?.style.removeProperty("--preview-shift");
+      preview = item;
+      preview?.setAttribute("data-preview", "");
+    }
+    if (!item) return;
+
+    // Keep the raised book inside the scrollport even at its outermost slots.
+    const viewport = item.parentElement.getBoundingClientRect();
+    const origin = item.getBoundingClientRect().left;
+    const width = item.querySelector(".book-spine").offsetWidth + item.querySelector(".book-cover").offsetWidth;
+    const shift = Math.max(viewport.left + 2 - origin, Math.min(0, viewport.right - 2 - origin - width));
+    item.style.setProperty("--preview-shift", `${shift}px`);
+  }
+
+  window.addEventListener("resize", () => previewBook(preview));
+  document.addEventListener("pointerdown", (event) => {
+    if (!event.target.closest(".bookstore-book-row")) previewBook(null);
+  });
+
+  function bindBookRow(row) {
+    let finger = null;
+    let touchClick;
+    let scrollPoint = null;
+
+    function bookAt(x, y) {
+      const bounds = row.getBoundingClientRect();
+      if (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) return null;
+      // The stationary slots keep neighboring books selectable under a lifted cover.
+      for (const slot of row.children) {
+        const rect = slot.getBoundingClientRect();
+        if (x >= rect.left && x < rect.right && y >= rect.top && y <= rect.bottom) return slot;
+      }
+      const link = document.elementFromPoint(x, y)?.closest(".bookstore-book");
+      return link && row.contains(link) ? link.parentElement : null;
+    }
+
+    row.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch") return;
+      scrollPoint = null;
+      previewBook(bookAt(event.clientX, event.clientY));
+    });
+    row.addEventListener("pointerleave", (event) => {
+      if (event.pointerType !== "touch" && row.contains(preview)) {
+        previewBook(row.querySelector(".bookstore-book:focus-visible")?.parentElement || null);
+      }
+    });
+    row.addEventListener("focusin", (event) => {
+      const link = event.target.closest(".bookstore-book");
+      if (link?.matches(":focus-visible")) {
+        scrollPoint = null;
+        previewBook(link.parentElement);
+      }
+    });
+    row.addEventListener("focusout", (event) => {
+      if (!row.contains(event.relatedTarget) && row.contains(preview)) previewBook(null);
+    });
+
+    // Passive touch events continue to report the finger during native panning.
+    row.addEventListener("touchstart", (event) => {
+      touchClick = null;
+      scrollPoint = null;
+      finger = null;
+      if (event.touches.length !== 1) return;
+      const point = event.touches[0];
+      const face = event.target.closest(".book-cover, .book-pages, .book-spine");
+      const raisedFace = preview && face && preview.contains(face);
+      const item = raisedFace ? preview : bookAt(point.clientX, point.clientY);
+      finger = { startX: point.clientX, startY: point.clientY, item, reopen: !!item && preview === item, moved: false };
+      previewBook(item);
+    }, { passive: true });
+    row.addEventListener("touchmove", (event) => {
+      if (!finger || event.touches.length !== 1) return;
+      const { clientX: x, clientY: y } = event.touches[0];
+      if (Math.hypot(x - finger.startX, y - finger.startY) > 8) finger.moved = true;
+      scrollPoint = { x, y };
+      previewBook(bookAt(x, y));
+    }, { passive: true });
+    row.addEventListener("touchend", () => {
+      if (finger?.reopen && !finger.moved && finger.item === preview) touchClick = preview;
+      if (!finger?.moved) scrollPoint = null;
+      finger = null;
+    }, { passive: true });
+    row.addEventListener("touchcancel", () => {
+      finger = scrollPoint = null;
+    }, { passive: true });
+    row.addEventListener("scroll", () => {
+      if (scrollPoint && (finger || row.contains(preview))) previewBook(bookAt(scrollPoint.x, scrollPoint.y));
+      else if (row.contains(preview)) previewBook(preview);
+    }, { passive: true });
+
+    row.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch") touchClick = undefined;
+    });
+    row.addEventListener("click", (event) => {
+      if (!event.detail || touchClick === undefined) return;
+      const link = event.target.closest(".bookstore-book");
+      if (!link || link.parentElement !== touchClick) event.preventDefault();
+      touchClick = undefined;
+    });
+  }
 
   fetch("./data/notes.json")
     .then((response) => {
@@ -68,6 +173,7 @@
   }
 
   function renderShelves() {
+    previewBook(null);
     const query = search.value.trim().toLocaleLowerCase();
     const visible = notes.filter((note) => {
       const matchesCategory = activeCategory === "all" || note.category === activeCategory;
@@ -94,14 +200,18 @@
         <ul class="bookstore-book-row">${books.map(renderBook).join("")}</ul>
       </section>`;
     }).join("");
+    shelves.querySelectorAll(".bookstore-book-row").forEach(bindBookRow);
   }
 
   function renderBook(note) {
     const title = String(note.title || "未命名笔记");
     const coverTitle = title.replace(/笔记$/, "") || title;
+    const spineClass = /^[a-z\d-]{1,5}$/i.test(coverTitle) ? "spine-title spine-title-short" : "spine-title";
     const href = `./note.html?file=${encodeURIComponent(note.key || "")}`;
-    return `<li><a class="bookstore-book" href="${href}" aria-label="阅读《${escapeHtml(title)}》" title="${escapeHtml(title)}">
-      <span class="bookstore-book-title">${escapeHtml(coverTitle)}</span>
+    return `<li><a class="bookstore-book" href="${href}" aria-label="阅读《${escapeHtml(title)}》">
+      <span class="book-spine" aria-hidden="true"><span class="${spineClass}">${escapeHtml(coverTitle)}</span></span>
+      <span class="book-pages" aria-hidden="true"></span>
+      <span class="book-cover" aria-hidden="true"><span class="cover-title">${escapeHtml(title)}</span></span>
     </a></li>`;
   }
 })();
